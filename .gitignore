@@ -6,7 +6,8 @@
 ._*
 
 # Custom folder icons
-Icon
+Icon
+
 
 # Volume root files
 .DocumentRevisions-V100
@@ -32,3 +33,4 @@ next-env.d.ts
 
 # Local research notes; not committed
 /docs/research/
+/docs/plans/
