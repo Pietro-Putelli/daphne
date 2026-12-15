@@ -1,0 +1,6 @@
+# Machine-readable copy of owners.txt. Not a supported document type: ingest
+# must skip it and list it in its report.
+ledger-api: platform
+payment-import: payments
+search: search
+notifications: growth

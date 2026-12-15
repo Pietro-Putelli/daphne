@@ -13,9 +13,11 @@ import { awsRegion, sourcesBucket } from "./env";
  * One file in the source-document bucket (`SOURCES_BUCKET`).
  *
  * `key` is the full object path: `<data_source>/<path inside the data source>`.
- * `etag` changes whenever the bytes change, but it is only an opaque marker:
- * for multipart uploads it is not an MD5, so never compare it with a hash
- * computed from the content.
+ * `etag` changes whenever the bytes change. It equals the content's MD5 only
+ * for single-part uploads to a bucket encrypted with SSE-S3, as
+ * `putObject` does; multipart uploads and KMS encryption give other values.
+ * Compare it with a computed MD5 only when every writer of the key is known to
+ * meet those conditions, as the dev seed's are.
  */
 export type StoredObject = {
   key: string;

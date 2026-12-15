@@ -1,0 +1,18 @@
+Service owners
+==============
+
+Who to page for each service. Owners are teams, not people: the team's
+on-call rotation answers the page.
+
+ledger-api        Platform team      #team-platform     on-call: platform-primary
+payment-import    Payments team      #team-payments     on-call: payments-primary
+search            Search team        #team-search       on-call: search-primary
+notifications     Growth team        #team-growth       on-call: growth-primary
+
+Notes
+-----
+
+The search team also owns the vector index and the re-index jobs.
+Café-hours escalation (09:00–18:00 CET) goes to the team channel first;
+outside those hours, page the on-call directly. Naïve retries of the payment
+import job create duplicate payments: always ask the payments team first.
