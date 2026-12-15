@@ -23,7 +23,6 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: docker compose up -d --wait db
-      - run: docker compose exec -T db psql -U daphne -d daphne -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector'
       - run: bun test
       - run: bun run build
       - name: Check the production server

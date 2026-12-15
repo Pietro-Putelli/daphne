@@ -1,6 +1,6 @@
 services:
   db:
-    image: pgvector/pgvector:0.8.1-pg17
+    image: postgres:17.12
     ports:
       - "127.0.0.1:55432:5432"
     environment:

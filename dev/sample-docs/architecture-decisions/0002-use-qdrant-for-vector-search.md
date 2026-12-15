@@ -16,7 +16,7 @@ compared three options on a corpus of 2 million chunks:
 
 | Option            | p95 latency | Filtering by tenant  | Operations burden |
 | ----------------- | ----------- | -------------------- | ----------------- |
-| pgvector (HNSW)   | 180 ms      | SQL `WHERE`          | None (existing)   |
+| Elasticsearch kNN | 180 ms      | Filter clause        | None (existing)   |
 | Qdrant            | 35 ms       | Payload index        | One new service   |
 | Managed vector DB | 40 ms       | Namespaces           | Vendor lock-in    |
 
@@ -30,6 +30,5 @@ tenant.
 
 - Qdrant is a derived store under [ADR 0001](0001-postgres-is-the-source-of-truth.md):
   every point can be rebuilt from Postgres and the original files.
-- pgvector stays installed for experiments but is not used in production.
 - Changing the embedding model means creating a new collection and re-embedding
   everything into it before switching reads.
