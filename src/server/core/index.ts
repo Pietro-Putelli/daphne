@@ -16,3 +16,4 @@ export {
   type DocumentRevisionStatus,
   type NewDocumentRevision,
 } from "./documents";
+export { renderDocumentTree, sectionText, type Section } from "./sections";
