@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "bun --bun next typegen && tsc --noEmit",
     "test": "bun test",
+    "db:migrate": "bun run src/server/migrate.ts",
     "storage:seed": "bun run dev/seed-storage.ts"
   },
   "dependencies": {
