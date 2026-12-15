@@ -1,0 +1,146 @@
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  NoSuchKey,
+  NotFound,
+  PutObjectCommand,
+  S3Client,
+  paginateListObjectsV2,
+} from "@aws-sdk/client-s3";
+import { awsRegion, sourcesBucket } from "./env";
+
+/**
+ * One file in the source-document bucket (`SOURCES_BUCKET`).
+ *
+ * `key` is the full object path: `<data_source>/<path inside the data source>`.
+ * `etag` changes whenever the bytes change, but it is only an opaque marker:
+ * for multipart uploads it is not an MD5, so never compare it with a hash
+ * computed from the content.
+ */
+export type StoredObject = {
+  key: string;
+  sizeBytes: number;
+  lastModified: Date;
+  etag: string;
+};
+
+let s3: S3Client | undefined;
+
+function getS3() {
+  return (s3 ??= new S3Client({ region: awsRegion(process.env.AWS_REGION) }));
+}
+
+function bucket() {
+  return sourcesBucket(process.env.SOURCES_BUCKET);
+}
+
+/**
+ * Yields every object whose key starts with `prefix` (the whole bucket by
+ * default), following S3's pagination: one request per 1,000 keys.
+ */
+export async function* listObjects({
+  prefix = "",
+}: { prefix?: string } = {}): AsyncGenerator<StoredObject> {
+  const pages = paginateListObjectsV2(
+    { client: getS3() },
+    { Bucket: bucket(), Prefix: prefix },
+  );
+  for await (const page of pages) {
+    for (const object of page.Contents ?? []) {
+      yield toStoredObject({
+        key: object.Key,
+        sizeBytes: object.Size,
+        lastModified: object.LastModified,
+        etag: object.ETag,
+      });
+    }
+  }
+}
+
+/** Returns the object's metadata, or `null` if no object has this key. */
+export async function headObject(key: string): Promise<StoredObject | null> {
+  try {
+    const head = await getS3().send(
+      new HeadObjectCommand({ Bucket: bucket(), Key: key }),
+    );
+    return toStoredObject({
+      key,
+      sizeBytes: head.ContentLength,
+      lastModified: head.LastModified,
+      etag: head.ETag,
+    });
+  } catch (error) {
+    if (error instanceof NotFound) return null;
+    throw error;
+  }
+}
+
+/**
+ * Downloads the object's bytes, or returns `null` if no object has this key.
+ *
+ * The returned metadata describes the bytes returned. Use it rather than an
+ * earlier `headObject` result: the file can change between the two calls.
+ */
+export async function getObject(
+  key: string,
+): Promise<{ object: StoredObject; body: Uint8Array } | null> {
+  try {
+    const response = await getS3().send(
+      new GetObjectCommand({ Bucket: bucket(), Key: key }),
+    );
+    if (!response.Body) {
+      throw new Error(`S3 returned no body for "${key}".`);
+    }
+    const body = await response.Body.transformToByteArray();
+    const object = toStoredObject({
+      key,
+      sizeBytes: response.ContentLength,
+      lastModified: response.LastModified,
+      etag: response.ETag,
+    });
+    return { object, body };
+  } catch (error) {
+    if (error instanceof NoSuchKey) return null;
+    throw error;
+  }
+}
+
+/** Creates the object, or replaces it if the key already exists. */
+export async function putObject({
+  key,
+  body,
+  contentType,
+}: {
+  key: string;
+  body: Uint8Array | string;
+  contentType: string;
+}): Promise<void> {
+  await getS3().send(
+    new PutObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  );
+}
+
+// The SDK types every response field as optional. S3 always sends these, so a
+// missing one means a broken response, not an expected case.
+function toStoredObject(fields: {
+  key: string | undefined;
+  sizeBytes: number | undefined;
+  lastModified: Date | undefined;
+  etag: string | undefined;
+}): StoredObject {
+  const { key, sizeBytes, lastModified, etag } = fields;
+  if (
+    key === undefined ||
+    sizeBytes === undefined ||
+    lastModified === undefined ||
+    etag === undefined
+  ) {
+    throw new Error(`S3 returned incomplete metadata for "${key ?? "?"}".`);
+  }
+  return { key, sizeBytes, lastModified, etag: etag.replaceAll('"', "") };
+}

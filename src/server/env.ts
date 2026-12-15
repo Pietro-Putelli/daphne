@@ -5,3 +5,23 @@ export function databaseUrl(value: string | undefined): string {
   }
   return url.href;
 }
+
+// AWS credentials are deliberately not read here. The AWS SDK finds them
+// through its default chain: AWS_PROFILE locally, the service's IAM role in
+// AWS. Keys must never be put in .env files.
+
+export function awsRegion(value: string | undefined): string {
+  if (!value || !/^[a-z]{2}(-[a-z]+)+-\d+$/.test(value)) {
+    throw new Error("AWS_REGION must be an AWS region, e.g. eu-central-1.");
+  }
+  return value;
+}
+
+// S3 naming rules: 3–63 lowercase letters, digits, dots and hyphens, starting
+// and ending with a letter or digit.
+export function sourcesBucket(value: string | undefined): string {
+  if (!value || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(value)) {
+    throw new Error("SOURCES_BUCKET must be an S3 bucket name.");
+  }
+  return value;
+}
