@@ -1,0 +1,118 @@
+# Daphne's source-document bucket and the role the app uses to reach it.
+#
+# The bucket holds the original files that the ingest worker reads. Postgres,
+# Qdrant and Elasticsearch are rebuilt from it, so it is never deleted with the
+# stack (DeletionPolicy: Retain).
+#
+# The app never uses an administrator identity. It assumes the role below,
+# which can only list, read, write and delete objects in this one bucket.
+# Locally, the `daphne-<env>` AWS profile assumes it from your own identity.
+#
+# Deploy (dev):
+#   aws cloudformation deploy \
+#     --stack-name daphne-dev-sources \
+#     --template-file infra/sources-bucket.yaml \
+#     --capabilities CAPABILITY_NAMED_IAM \
+#     --parameter-overrides Env=dev BucketName=daphne-dev-sources \
+#       TrustedPrincipalArn=arn:aws:iam::<account>:user/<you>
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Daphne source documents bucket and the app role that uses it.
+
+Parameters:
+  Env:
+    Type: String
+    AllowedValues: [dev, prod]
+  BucketName:
+    Type: String
+    Description: Globally unique S3 bucket name, e.g. daphne-dev-sources.
+  TrustedPrincipalArn:
+    Type: String
+    Description: IAM user or role ARN allowed to assume the app role.
+
+Resources:
+  SourcesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Versioning is a safety net for deleted or overwritten files. Old
+      # versions are kept for 30 days, then removed to bound storage cost.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  SourcesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SourcesBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt SourcesBucket.Arn
+              - !Sub "${SourcesBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "daphne-${Env}-app"
+      Description: !Sub "Daphne ${Env} app access to s3://${BucketName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref TrustedPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: sources-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # ListBucket applies to the bucket ARN; object actions apply to
+              # the objects inside it, so they need two statements.
+              - Sid: ListBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt SourcesBucket.Arn
+              - Sid: ReadWriteObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "${SourcesBucket.Arn}/*"
+
+Outputs:
+  BucketName:
+    Value: !Ref SourcesBucket
+  AppRoleArn:
+    Value: !GetAtt AppRole.Arn
