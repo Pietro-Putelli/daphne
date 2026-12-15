@@ -22,7 +22,7 @@ Never create `utils/`, `common/`, `helpers/`, `services/`, `repositories/`, or `
 ## Module rules
 
 - **One public entry.** Each module exports its API by name from `index.ts`, with no `export *`. Code outside the module imports `@/server/<module>`, never a file inside it. Files inside a module import each other freely.
-- **Server only.** Each module's entry starts with `import "server-only"`. Only `src/server/` reads `process.env` or touches the database.
+- **Server only.** Only `src/server/` reads `process.env` or touches the database. Once client components exist, start each module's entry with `import "server-only"`, so the build fails if one is bundled for the browser. Until then, leave it out: it has nothing to protect, and it makes scripts run with plain `bun`, such as the ingest worker and seed scripts, fail on import.
 - **Dependencies form a one-way graph.** `access` depends on nothing in Daphne. Other modules may call `access`. No import cycles. If two modules need each other, move the shared part down into one of them, or merge them.
 - **Access is decided in one place.** Every read of source text goes through the access module's query helpers, so the check happens in SQL before the rows leave the database. See `REVIEW.md`.
 
