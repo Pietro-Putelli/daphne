@@ -1,11 +1,12 @@
 import { getDb } from "../db";
 import { parseDataSourceId, type DataSourceId } from "./data-sources";
 import {
+  isRowId,
   parseDate,
   parseInteger,
-  parseRowId,
   parseText,
   parseTextArray,
+  rowIdNumber,
 } from "./rows";
 
 // Each row of the `documents` table is one revision of a document. A document
@@ -114,9 +115,21 @@ export async function listLatestRevisions(
   return rows.map(parseDocumentRevision);
 }
 
+function isDocumentRevisionId(value: number): value is DocumentRevisionId {
+  return isRowId(value);
+}
+
+function parseDocumentRevisionId(value: unknown): DocumentRevisionId {
+  const id = rowIdNumber(value);
+  if (!isDocumentRevisionId(id)) {
+    throw new Error(`Expected a document revision id, got ${String(value)}.`);
+  }
+  return id;
+}
+
 function parseDocumentRevision(row: Record<string, unknown>): DocumentRevision {
   return {
-    id: parseRowId(row.id) as DocumentRevisionId,
+    id: parseDocumentRevisionId(row.id),
     dataSourceId: parseDataSourceId(row.data_source_id),
     documentId: parseText(row.document_id),
     title: parseText(row.title),

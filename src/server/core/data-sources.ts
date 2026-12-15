@@ -1,5 +1,5 @@
 import { getDb } from "../db";
-import { parseDate, parseRowId, parseText } from "./rows";
+import { isRowId, parseDate, parseText, rowIdNumber } from "./rows";
 
 /** The `data_sources.id` of a data source. */
 export type DataSourceId = number & { readonly __brand: "DataSourceId" };
@@ -39,8 +39,16 @@ export async function findDataSource(name: string): Promise<DataSource | null> {
   return row ? parseDataSource(row) : null;
 }
 
+function isDataSourceId(value: number): value is DataSourceId {
+  return isRowId(value);
+}
+
 export function parseDataSourceId(value: unknown): DataSourceId {
-  return parseRowId(value) as DataSourceId;
+  const id = rowIdNumber(value);
+  if (!isDataSourceId(id)) {
+    throw new Error(`Expected a data source id, got ${String(value)}.`);
+  }
+  return id;
 }
 
 function parseDataSource(row: Record<string, unknown>): DataSource {

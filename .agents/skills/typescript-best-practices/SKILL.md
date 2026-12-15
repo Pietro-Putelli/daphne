@@ -16,7 +16,7 @@ Apply the **type-system-discipline** principle skill first.
 | Simplest total type   | Keep `T[]` while every operation on it stays total. Strengthen to `NonEmpty<T>` only where the loose type forces `!`, a cast, or a "should never happen" throw.                                                |
 | `unknown` over `any`  | External data is `unknown`.                                                                                                                                                                                    |
 | Schemas before guards | Before hand-writing a property-by-property type guard, use the repository's runtime schema library and infer the type from the schema, such as `z.infer`.                                                      |
-| No `as` casts         | Every `as` is a runtime crash waiting. Cast only after validation.                                                                                                                                             |
+| No `as` casts         | Every `as` is a runtime crash waiting. Narrow with a verifying type guard instead. `bun run lint` rejects every `as` except `as const`.                                                                        |
 | Narrowing hierarchy   | Discriminant switch > `in` operator > `typeof`/`instanceof` > user-defined type guard > `as`.                                                                                                                  |
 | Type guards           | Must verify the claim. A lying guard is worse than `as` because the bug hides behind a name that says it's safe. Name them `isX` or `hasX`.                                                                    |
 | Exhaustiveness        | Inline `const _exhaustive: never = x;` in default arms so the compiler errors when a new variant is added.                                                                                                     |
@@ -28,3 +28,11 @@ Apply the **type-system-discipline** principle skill first.
 | Structured telemetry  | Prefer structured logger diagnostics with enough context to debug from an id. No `console.log` in shipped code.                                                                                                |
 
 Examples: `references/patterns.md`.
+
+## Before you finish
+
+A change is not done while TypeScript reports any problem, in the terminal or in the editor.
+
+- Run `bun run typecheck` and `bun run lint`. Both must pass with no errors and no warnings.
+- Fix the type, not the symptom. Never silence a type error with `as`, `any`, `!`, `@ts-ignore` or `@ts-expect-error`. When the compiler can't see a fact you know, prove it with a parse or a type guard.
+- If the editor reports an error that `bun run typecheck` doesn't, find out why before moving on. The usual cause is an editor running its own, newer TypeScript. For example, VS Code bundles TypeScript 6, which loads only the `@types` packages listed in `tsconfig.json`'s `types` field, so a new global type package must be added there, not installed with npm.

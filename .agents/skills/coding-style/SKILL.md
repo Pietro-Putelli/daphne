@@ -57,6 +57,7 @@ Write code that a reader, human or agent, can change correctly after one read. F
 - [ ] Comments explain contracts and reasons only.
 - [ ] No swallowed errors, and no secrets or source text in responses or logs.
 - [ ] Decisions are pure; effects are at the edges.
+- [ ] `bun run typecheck` and `bun run lint` pass, with no casts or suppressions added to get there (see [typescript-best-practices](../typescript-best-practices/SKILL.md)).
 
 ## Basis
 

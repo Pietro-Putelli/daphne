@@ -3,15 +3,21 @@
 // instead of spreading a wrong type.
 
 /**
- * Bun.SQL returns `bigint` columns as strings. Row ids stay far below 2^53, so
- * they are safe as numbers.
+ * Reads an id column as a number. Bun.SQL returns `bigint` columns as strings;
+ * row ids stay far below 2^53, so they are safe as numbers. Anything else
+ * becomes NaN, which `isRowId` rejects.
  */
-export function parseRowId(value: unknown): number {
-  const id = typeof value === "string" ? Number(value) : value;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) {
-    throw new Error(`Expected a row id, got ${String(value)}.`);
-  }
-  return id;
+export function rowIdNumber(value: unknown): number {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN;
+}
+
+/**
+ * Whether the number can be a row id: a positive safe integer, as every
+ * `GENERATED ALWAYS AS IDENTITY` id is. The branded-id guards build on this.
+ */
+export function isRowId(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
 }
 
 export function parseText(value: unknown): string {
