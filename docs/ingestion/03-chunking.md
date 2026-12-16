@@ -12,7 +12,7 @@ starting with its title and heading path:
    ends or line breaks when one is close.
 5. Chunks that are only whitespace are dropped.
 
-Each chunk is `{ chunkOffset, text, chunkHash, tokenCount }`.
+Each chunk is `{ chunkIndex, text, chunkHash, tokenCount }`.
 
 ## Structure-aware packing
 

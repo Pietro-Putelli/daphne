@@ -6,13 +6,13 @@ CREATE TABLE data_sources (
   name            text NOT NULL UNIQUE CHECK (name ~ '^[^/]+$'),
   -- Random and never reused: the key for this data source in Qdrant and
   -- Elasticsearch, so renaming the data source never touches those stores.
-  internal_id     text NOT NULL UNIQUE,
+  uid             text NOT NULL UNIQUE,
   embedding_model text NOT NULL,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 
--- One row per revision of a document. A citation points at a row's id, so a
--- row is never updated except to change its status from latest to superseded.
+-- One row per revision of a document, so its history stays as it was: a row
+-- is never updated except to change its status from latest to superseded.
 CREATE TABLE documents (
   id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   data_source_id    bigint NOT NULL REFERENCES data_sources (id),

@@ -28,9 +28,9 @@ search filters on.
 
 - **One collection per model,** cosine distance.
 - **A tenant wrapper:** every Qdrant call goes through one module that always
-  filters on the data source's `internal_id`, indexed as a tenant. No other
+  filters on the data source's `uid` (the `data_source_uid` field), indexed as a tenant. No other
   code imports the Qdrant client.
-- **Deterministic point ids** from (data source, document, chunk offset): a
+- **Deterministic point ids** from (data source, document, chunk index): a
   retried write overwrites instead of duplicating. Random ids also work,
   but only when each upsert first deletes all of a document's
   points; writing first, as below, needs deterministic ids to stay safe to

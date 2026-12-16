@@ -9,7 +9,7 @@ export type DataSource = {
   /** The data source's top-level folder in the source bucket. */
   name: string;
   /** Random and never reused: the data source's key in Qdrant and Elasticsearch. */
-  internalId: string;
+  uid: string;
   embeddingModel: string;
   createdAt: Date;
 };
@@ -25,10 +25,10 @@ export async function createDataSource({
   name: string;
   embeddingModel: string;
 }): Promise<DataSource> {
-  const internalId = crypto.randomUUID().replaceAll("-", "");
+  const uid = crypto.randomUUID().replaceAll("-", "");
   const [row] = await getDb()`
-    INSERT INTO data_sources (name, internal_id, embedding_model)
-    VALUES (${name}, ${internalId}, ${embeddingModel})
+    INSERT INTO data_sources (name, uid, embedding_model)
+    VALUES (${name}, ${uid}, ${embeddingModel})
     RETURNING *
   `;
   return parseDataSource(row);
@@ -55,7 +55,7 @@ function parseDataSource(row: Record<string, unknown>): DataSource {
   return {
     id: parseDataSourceId(row.id),
     name: parseText(row.name),
-    internalId: parseText(row.internal_id),
+    uid: parseText(row.uid),
     embeddingModel: parseText(row.embedding_model),
     createdAt: parseDate(row.created_at),
   };

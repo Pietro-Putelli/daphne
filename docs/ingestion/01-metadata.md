@@ -45,9 +45,9 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 - **Note:** the title is part of every chunk's text, so a title change counts
   as a content change.
 
-## A random internal id per data source
+## A random uid per data source
 
-- **Chose:** `internal_id`, random and never reused, keys the data source in
+- **Chose:** `uid`, random and never reused, keys the data source in
   Qdrant and Elasticsearch.
 - **Rejected:** _the name:_ renaming a data source would rewrite every
   vector.

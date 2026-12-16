@@ -12,7 +12,7 @@ export const maxChunkTokens = 512;
 
 export type Chunk = {
   /** The chunk's position in its document, from 0. */
-  chunkOffset: number;
+  chunkIndex: number;
   text: string;
   /** SHA-256 of `text` in hex: unchanged text keeps its hash, and its vector. */
   chunkHash: string;
@@ -58,8 +58,8 @@ export function splitDocument({
   // would embed as noise.
   const chunks = packChunks(counted.node, maxTokens)
     .filter((chunk) => chunk.text.trim() !== "")
-    .map((chunk, chunkOffset) => ({
-      chunkOffset,
+    .map((chunk, chunkIndex) => ({
+      chunkIndex,
       text: chunk.text,
       chunkHash: createHash("sha256").update(chunk.text).digest("hex"),
       tokenCount: chunk.tokenCount,

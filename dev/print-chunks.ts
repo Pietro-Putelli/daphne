@@ -79,7 +79,7 @@ function printFile(file: string, bytes: Uint8Array) {
   );
   for (const chunk of split.chunks) {
     console.log(
-      `\n--- chunk ${chunk.chunkOffset} | ${chunk.tokenCount} tokens | ` +
+      `\n--- chunk ${chunk.chunkIndex} | ${chunk.tokenCount} tokens | ` +
         `sha256 ${chunk.chunkHash.slice(0, 12)}`,
     );
     console.log(chunk.text.trimEnd().replace(/^/gm, "│ "));

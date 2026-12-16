@@ -62,7 +62,7 @@ describe("splitDocument", () => {
       `$title: Guide\n# A\n${words(30)}`,
       `$title: Guide\n# B\n${words(30)}# C\nShort.\n`,
     ]);
-    expect(chunks.map((chunk) => chunk.chunkOffset)).toEqual([0, 1]);
+    expect(chunks.map((chunk) => chunk.chunkIndex)).toEqual([0, 1]);
     for (const chunk of chunks) {
       expect(chunk.tokenCount).toBeLessThanOrEqual(64);
       expect(chunk.chunkHash).toBe(
