@@ -9,7 +9,7 @@ starting with its title and heading path:
 2. A section that fits whole becomes one chunk.
 3. Otherwise its children are packed, in order, into as few chunks as fit.
 4. A single block too big for a chunk is cut into equal pieces, at sentence
-   ends when one is close.
+   ends or line breaks when one is close.
 5. Chunks that are only whitespace are dropped.
 
 Each chunk is `{ chunkOffset, text, chunkHash, tokenCount }`.
@@ -52,9 +52,11 @@ Each chunk is `{ chunkOffset, text, chunkHash, tokenCount }`.
 
 - **Chose:** an oversized block is cut into pieces of equal size, not
   512 + 512 + a small stub. Each cut then moves back to the nearest sentence
-  end, at most a quarter of the piece back; a cut never moves past the limit.
-  When no sentence end is close (a table, a long URL), the cut stays at the
-  token. A cut never splits a character.
+  end or line break, at most a quarter of the piece back; a cut never moves
+  past the limit. The cut goes after a line break, so the next piece starts a
+  line, and a list number such as `2.` is not a sentence end. When no
+  sentence end is close (a table, a long URL), the cut stays at the token. A
+  cut never splits a character.
 - **Rejected:**
   - _Cutting at exactly 512:_ a tiny last piece, and cuts mid-sentence.
   - _A sentence-splitting library:_ language rules and another dependency.
@@ -66,13 +68,14 @@ Each chunk is `{ chunkOffset, text, chunkHash, tokenCount }`.
   the sum of its parts.
 - **Accepted trade-off:** tokens can merge where two parts meet, so encoding
   the finished chunk may differ by a token or so. The embedding model accepts
-  8,191 tokens; re-counting every chunk would buy nothing.
+  8,191 tokens; re-counting every chunk would buy nothing. On the sample
+  documents, re-counting gives exactly the summed numbers.
 
 ## Headings capped at 64 tokens each
 
 - **Chose:** a heading longer than an eighth of a chunk is cut, ends in `...`,
   and the rest moves into the text. Title, `#` and `##` then take at most 192
-  tokens.
+  tokens. A heading over the cap only by its line break is kept whole.
 - **Safety check:** a document whose headings take half a chunk or more is
   rejected (`headings-too-long`). Only a tree deeper than title, `#` and `##`
   could reach it.
@@ -89,6 +92,8 @@ Each chunk is `{ chunkOffset, text, chunkHash, tokenCount }`.
 
 ## How to check
 
+- `bun test tests/server/core`: packing, heading paths, sentence cuts,
+  characters kept whole, the heading cap and `headings-too-long`.
 - `bun run chunks dev/sample-docs`: every chunk is at most 512 tokens and
   starts with its `$title:` line.
 - `bun run chunks dev/sample-docs --max-chunk-size 64`: packing, equal cuts

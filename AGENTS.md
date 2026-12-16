@@ -29,4 +29,4 @@ bun test
 bun run build
 ```
 
-Start the database as described in the README before running the tests. For HTTP behavior, exercise the running endpoint. Get an independent review for substantial behavior or architecture changes. Report the checks actually run and what they establish.
+Before running the tests, start the database (`docker compose up -d --wait db`) and apply migrations (`bun run db:migrate`); the tests read and write real tables. For HTTP behavior, exercise the running endpoint. Get an independent review for substantial behavior or architecture changes. Report the checks actually run and what they establish.

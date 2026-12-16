@@ -23,6 +23,7 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: docker compose up -d --wait db
+      - run: bun run db:migrate
       - run: bun test
       - run: bun run build
       - name: Check the production server
