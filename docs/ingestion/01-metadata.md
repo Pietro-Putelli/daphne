@@ -22,11 +22,12 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
   `superseded`. Recording a revision supersedes the old row and inserts the
   new one in one transaction. A partial unique index allows only one `latest`
   row per document.
-- **Why:** an answer cites a revision by its row id, so the cited version
-  stays identifiable after the file changes.
+- **Why:** the document's history stays: an answer records which revision
+  was current when it cited it (next to its copy of the text), and ingest
+  compares a file with its latest row.
 - **Rejected:**
-  - _Updating the row in place:_ citations would point at text that no
-    longer exists.
+  - _Updating the row in place:_ a citation's revision id would point at
+    metadata that no longer matches its copied text.
   - _A separate history table:_ two tables to keep in step.
 - **Cost:** the table grows with every edit; queries filter on `latest`,
   which the index covers.

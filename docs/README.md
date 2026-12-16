@@ -1,7 +1,7 @@
 # Daphne: design
 
-Daphne answers engineering questions from a team's documents and cites the
-exact version of the source it used. These pages explain how documents get in
+Daphne answers engineering questions from a team's documents, and each
+answer keeps a copy of the passages it cites. These pages explain how documents get in
 and become searchable, and why each part is built the way it is: what was
 chosen, what was rejected and why, what the choice costs, and what would make
 us revisit it.

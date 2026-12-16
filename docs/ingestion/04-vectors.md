@@ -31,10 +31,13 @@ search filters on.
   filters on the data source's `internal_id`, indexed as a tenant. No other
   code imports the Qdrant client.
 - **Deterministic point ids** from (data source, document, chunk offset): a
-  retried write overwrites instead of duplicating. _Rejected:_ random ids,
-  which leave orphans after a failed run.
+  retried write overwrites instead of duplicating. Random ids also work,
+  but only when each upsert first deletes all of a document's
+  points; writing first, as below, needs deterministic ids to stay safe to
+  retry.
 - **Insert new chunks, then delete stale ones:** a document never has zero
-  chunks. _Rejected:_ delete then insert.
+  chunks. _Rejected:_ delete then insert, which leaves the
+  document without chunks until the insert finishes.
 - **Writes wait** until Qdrant has applied them.
 - **Embedding cache:** a chunk whose `chunkHash` already has a vector isn't
   embedded again, so editing one paragraph re-embeds only its chunks.
