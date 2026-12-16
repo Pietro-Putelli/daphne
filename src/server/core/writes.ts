@@ -33,6 +33,13 @@ import {
  */
 export const maxDocumentTextBytes = 5 * 1024 * 1024;
 
+/**
+ * Titles and tags longer than this are cut to it: a tag is a filter value
+ * and a title a label, and neither needs more. A cut never splits a UTF-16
+ * surrogate pair.
+ */
+export const maxTitleOrTagLength = 512;
+
 /** A parsed file, as ingest hands it to core. */
 export type DocumentInput = {
   /** The file's path inside the data source; see `isValidDocumentId`. */
@@ -90,6 +97,11 @@ export async function upsertDocument({
   dataSource: DataSource;
   document: DocumentInput;
 }): Promise<UpsertResult> {
+  document = {
+    ...document,
+    title: cutToLength(document.title),
+    tags: document.tags.map(cutToLength),
+  };
   const { documentId } = document;
   if (document.title.trim() === "") {
     throw new Error(`Document ${documentId} has an empty title.`);
@@ -272,6 +284,13 @@ export async function deleteDocument({
     documentId,
   });
   return revision ? { kind: "deleted", revision } : { kind: "not-found" };
+}
+
+function cutToLength(text: string): string {
+  if (text.length <= maxTitleOrTagLength) return text;
+  const cut = text.slice(0, maxTitleOrTagLength);
+  // Drop a high surrogate whose low half was cut off.
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 function sameStrings(a: string[], b: string[]): boolean {

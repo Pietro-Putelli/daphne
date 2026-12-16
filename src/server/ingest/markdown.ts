@@ -100,8 +100,10 @@ function parseFrontMatter(yaml: string): FrontMatter {
   let data: unknown;
   try {
     data = yaml.trim() === "" ? {} : Bun.YAML.parse(yaml);
-  } catch (error) {
-    return { kind: "invalid", reason: `YAML does not parse: ${String(error)}` };
+  } catch {
+    // The parser's message can quote the front matter, which is source text
+    // and must not reach logs.
+    return { kind: "invalid", reason: "YAML does not parse" };
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return { kind: "invalid", reason: "front matter is not a set of keys" };

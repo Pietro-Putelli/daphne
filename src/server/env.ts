@@ -48,3 +48,13 @@ export function openAiApiKey(value: string | undefined): string {
   }
   return value;
 }
+
+/** Files ingest processes at once; 4 unless INGEST_CONCURRENCY says otherwise. */
+export function ingestConcurrency(value: string | undefined): number {
+  if (value === undefined || value === "") return 4;
+  const concurrency = Number(value);
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) {
+    throw new Error("INGEST_CONCURRENCY must be a whole number from 1 to 64.");
+  }
+  return concurrency;
+}

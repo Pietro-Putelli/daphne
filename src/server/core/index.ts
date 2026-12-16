@@ -5,11 +5,14 @@
 export {
   createDataSource,
   findDataSource,
+  listDataSources,
   type DataSource,
   type DataSourceId,
 } from "./data-sources";
+export { defaultEmbeddingModel, EmbeddingError } from "./embedder";
 export {
   findLatestRevision,
+  isValidDocumentId,
   listLatestRevisions,
   recordRevision,
   type DocumentRevision,

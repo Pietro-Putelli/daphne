@@ -18,6 +18,7 @@ S3 object
 | Concept                     | Where                                        |
 | --------------------------- | -------------------------------------------- |
 | Source bucket access        | `src/server/storage.ts`                      |
+| Ingest worker               | `src/server/ingest/run.ts`, `run-ingest.ts`  |
 | File → section tree         | `src/server/ingest/`                         |
 | Section tree, title section | `src/server/core/sections.ts`                |
 | Tokenizer, splitter         | `src/server/core/tokens.ts`, `splitter.ts`   |
@@ -52,13 +53,27 @@ with Postgres and processes what changed.
   document at once; nothing prevents it in v1. _Rejected:_ a Postgres
   advisory lock: Temporal will give one writer per source through fixed
   workflow ids, so the lock would be temporary code.
-- **Change detection by ETag** against the latest revision: unchanged
-  objects are skipped without downloading.
-- **Bounded concurrency,** so a large bucket doesn't flood the embedding API.
-- **`--watch` polls the bucket** on an interval. _Rejected:_ S3 events, which
+- **Change detection by ETag and LastModified** against the latest
+  revision: unchanged objects are skipped without downloading.
+- **Skipped keys:** keys outside a data source folder, hidden files and
+  folders (`.name`), unsupported extensions and invalid paths. Files over
+  5 MB are reported too large without downloading.
+- **Bounded concurrency** (`INGEST_CONCURRENCY`, default 4), so a large
+  bucket doesn't flood the embedding API.
+- **Each file is tried 3 times** (waiting 1 s, then 4 s) before it is
+  reported failed; the next run tries it again.
+- **Deletions come last,** and only after the whole listing succeeded: a
+  document whose key wasn't listed is checked with `HeadObject` first, so a
+  key written during the listing is never deleted.
+- **A file that no longer parses** (now empty, invalid UTF-8) is reported,
+  and its previous revision stays searchable. _Revisit:_ treating it as a
+  deletion.
+- **`--watch` polls the bucket** every 60 s. _Rejected:_ S3 events, which
   don't exist locally.
-- **A report per run:** added, updated, metadata-only, skipped, unsupported
-  and failed documents. One failed file never stops the run.
+- **A report per run:** created, updated, metadata-only, unchanged, deleted,
+  skipped, not parsed, too large and failed, plus one line per key that
+  wasn't unchanged. One failed file never stops the run. Exit code 1 when
+  any file failed.
 
 ## Parsing: section trees
 

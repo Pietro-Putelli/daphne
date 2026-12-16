@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   NoSuchKey,
@@ -125,6 +126,14 @@ export async function putObject({
       ContentType: contentType,
     }),
   );
+}
+
+/**
+ * Deletes the object. Deleting a key that doesn't exist succeeds, so a
+ * repeated call is a no-op.
+ */
+export async function deleteObject(key: string): Promise<void> {
+  await getS3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
 // The SDK types every response field as optional. S3 always sends these, so a

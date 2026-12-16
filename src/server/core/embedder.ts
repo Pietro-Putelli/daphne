@@ -10,6 +10,17 @@ export const embeddingModels: readonly {
   dimensions: number;
 }[] = [{ embeddingModel: "text-embedding-3-large", dimensions: 1536 }];
 
+/**
+ * The embedding API refused or kept failing after every retry. Callers
+ * should not retry it again at once: the retries already happened here.
+ */
+export class EmbeddingError extends Error {
+  override name = "EmbeddingError";
+}
+
+/** The model new data sources embed with. */
+export const defaultEmbeddingModel = "text-embedding-3-large";
+
 /** The vector size Daphne uses for `embeddingModel`. */
 export function embeddingDimensions(embeddingModel: string): number {
   const model = embeddingModels.find(
@@ -80,7 +91,7 @@ async function embedBatchWithRetry(request: EmbeddingRequest) {
     }
 
     if (outcome.kind === "failed" || attempt === maxAttempts) {
-      throw new Error(
+      throw new EmbeddingError(
         `Embedding failed after ${attempt} attempt(s): ${outcome.reason}.`,
       );
     }

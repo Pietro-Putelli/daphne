@@ -39,6 +39,12 @@ export async function findDataSource(name: string): Promise<DataSource | null> {
   return row ? parseDataSource(row) : null;
 }
 
+/** Every data source, by name. */
+export async function listDataSources(): Promise<DataSource[]> {
+  const rows = await getDb()`SELECT * FROM data_sources ORDER BY name`;
+  return rows.map(parseDataSource);
+}
+
 function isDataSourceId(value: number): value is DataSourceId {
   return isRowId(value);
 }

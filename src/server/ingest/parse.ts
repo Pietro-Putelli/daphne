@@ -13,6 +13,14 @@ export type ParsedDocument = {
   content: Section;
 };
 
+/** The file extensions Daphne reads, lower case. */
+const supportedExtensions = [".md", ".markdown", ".txt"];
+
+/** Whether ingest should download the file at all, from its name. */
+export function isSupportedFileName(fileName: string): boolean {
+  return supportedExtensions.includes(path.extname(fileName).toLowerCase());
+}
+
 /**
  * Every outcome but `parsed` is a problem with the file, not a bug: ingest
  * reports it and moves on to the next file.
@@ -35,10 +43,8 @@ export function parseDocument({
   fileName: string;
   bytes: Uint8Array;
 }): ParseResult {
+  if (!isSupportedFileName(fileName)) return { kind: "unsupported-type" };
   const extension = path.extname(fileName).toLowerCase();
-  if (![".md", ".markdown", ".txt"].includes(extension)) {
-    return { kind: "unsupported-type" };
-  }
 
   let text: string;
   try {
