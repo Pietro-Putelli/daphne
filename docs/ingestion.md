@@ -56,8 +56,12 @@ with Postgres and processes what changed.
 - **Change detection by ETag and LastModified** against the latest
   revision: unchanged objects are skipped without downloading.
 - **Skipped keys:** keys outside a data source folder, hidden files and
-  folders (`.name`), unsupported extensions and invalid paths. Files over
-  5 MB are reported too large without downloading.
+  folders (`.name`), unsupported extensions and invalid paths. Text files
+  over 5 MB and PDFs over 50 MB are reported too large without downloading;
+  any document whose extracted text exceeds 5 MB is too large as well.
+- **One write per file at a time** within a process: a file whose earlier
+  attempt timed out but is still running (it can't be cancelled) is
+  reported failed by later `--watch` runs until that attempt settles.
 - **Bounded concurrency** (`INGEST_CONCURRENCY`, default 4), so a large
   bucket doesn't flood the embedding API.
 - **Each file is tried 3 times** (waiting 1 s, then 4 s) before it is

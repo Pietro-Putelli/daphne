@@ -29,6 +29,23 @@ export class ExtractionError extends Error {
 
 type Page = { pageNumber: number; content: string };
 
+/** Elements whose text starts on a line of its own. */
+const blockTags = new Set([
+  "p",
+  "div",
+  "br",
+  "li",
+  "tr",
+  "td",
+  "th",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+]);
+
 /**
  * Turns a PDF into a section tree, one section per page with text. The title
  * is the PDF's own title (`dc:title`) when it has one, else the file name.
@@ -154,7 +171,7 @@ async function requestTika({
  * The text of each `<div class="page">`, numbered by its position among all
  * pages; pages without text are left out. `pageCount` counts every page, so
  * `$pdfPage: 3/4` means the PDF's third page of four even when page 2 was
- * blank. Text pieces are trimmed and joined with single spaces.
+ * blank. Blocks start new lines; runs of spaces become one.
  */
 function splitPages(html: string): { pages: Page[]; pageCount: number } {
   const pages: Page[] = [];
@@ -173,16 +190,26 @@ function splitPages(html: string): { pages: Page[]; pageCount: number } {
           depth = 1;
         } else if (depth > 0) {
           depth++;
+          // A new block starts a new line, so text of adjacent paragraphs
+          // never runs together.
+          if (blockTags.has(name)) text += "\n";
         }
       },
       ontext(piece) {
-        if (depth > 0) text += `${piece.trim()} `;
+        // Pieces are joined as they come: the parser hands a decoded entity
+        // over as its own piece ("R", "&", "D"), so trimming and spacing
+        // pieces would index "R & D".
+        if (depth > 0) text += piece;
       },
-      onclosetag() {
+      onclosetag(name) {
         if (depth === 0) return;
         depth--;
+        if (depth > 0 && blockTags.has(name)) text += "\n";
         if (depth === 0) {
-          const content = text.replace(/ +/g, " ").trim();
+          const content = text
+            .replace(/[ \t]+/g, " ")
+            .replace(/ ?\n ?/g, "\n")
+            .trim();
           if (content) pages.push({ pageNumber: pageCount, content });
         }
       },

@@ -1,6 +1,7 @@
 import {
   findDataSource,
   maxSearchTopK,
+  tokenizerFor,
   searchDocuments,
   type DataSource,
   type SearchFilter,
@@ -37,6 +38,9 @@ export type SearchOutcome =
   | { kind: "unknown-data-sources"; names: string[] };
 
 const defaultTopK = 16;
+
+/** The embedding model's input limit. */
+const maxQueryTokens = 8191;
 
 export async function runSearch(
   request: SearchRequest,
@@ -94,6 +98,18 @@ export async function runSearch(
   const dataSources: DataSource[] = found.flatMap((entry) =>
     entry.dataSource ? [entry.dataSource] : [],
   );
+  // Characters don't bound tokens (an emoji can take several): count them
+  // with each model's own tokenizer, so a long query is the caller's error,
+  // not a failed embedding call.
+  for (const model of new Set(dataSources.map((d) => d.embeddingModel))) {
+    const tokens = tokenizerFor(model)?.encode(request.query).length ?? 0;
+    if (tokens > maxQueryTokens) {
+      return {
+        kind: "invalid",
+        reason: `query must be at most ${maxQueryTokens} tokens`,
+      };
+    }
+  }
 
   return {
     kind: "found",

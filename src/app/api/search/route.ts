@@ -4,10 +4,10 @@ import { parseSearchRequest, runSearch } from "@/server/search-request";
 export const dynamic = "force-dynamic";
 
 /** A search request is a question and a few filters: 64 KB is plenty. */
-const maxBodyCharacters = 64 * 1024;
+const maxBodyBytes = 64 * 1024;
 
 /**
- * Semantic search over chunks. Body: `{ query, dataSources?, topK?, filter? }`
+ * Semantic search over chunks. Body: `{ query, dataSources, topK?, filter? }`
  * (see `parseSearchRequest`). Requires the API token.
  */
 export async function POST(request: Request) {
@@ -15,9 +15,17 @@ export async function POST(request: Request) {
   if (refused) return refused;
   const headers = { "Cache-Control": "no-store" };
 
-  // Read as text first, so an oversized body is refused before parsing.
+  // Refused before reading when the client says it's too big, and after
+  // reading when it didn't say (a chunked body).
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > maxBodyBytes) {
+    return Response.json(
+      { error: "The body is too large." },
+      { status: 413, headers },
+    );
+  }
   const text = await request.text();
-  if (text.length > maxBodyCharacters) {
+  if (Buffer.byteLength(text) > maxBodyBytes) {
     return Response.json(
       { error: "The body is too large." },
       { status: 413, headers },

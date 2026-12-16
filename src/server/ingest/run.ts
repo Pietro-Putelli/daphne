@@ -68,11 +68,19 @@ const attemptsPerFile = 3;
 /**
  * How long one attempt at one file may take. A stalled download or store
  * call then fails the file instead of holding a worker for good. The stalled
- * call itself can't be cancelled and may still finish later: its writes are
- * idempotent, and a timed-out file is not retried in the same run, so two
- * attempts never write the same document at once.
+ * call itself can't be cancelled and may still finish later; its writes are
+ * idempotent. A timed-out file is not retried in the same run, and its key
+ * stays in `inFlight` until the stalled call settles, so a later run in the
+ * same process (`--watch`) skips it rather than writing the same document at
+ * the same time.
  */
 const fileTimeoutMs = 10 * 60_000;
+
+/**
+ * Keys with a write attempt still running in this process, including
+ * attempts that timed out and were abandoned.
+ */
+const inFlight = new Set<string>();
 
 class FileTimeoutError extends Error {
   override name = "FileTimeoutError";
@@ -277,7 +285,7 @@ export async function reingestDocument({
   const key = `${dataSource.name}/${documentId}`;
   let object: StoredObject | null;
   try {
-    object = await withRetries(() => headObject(key));
+    object = await withRetries(key, () => headObject(key));
   } catch (error) {
     return { outcome: "failed", key, detail: errorMessage(error) };
   }
@@ -311,7 +319,7 @@ async function ingestFile({
   }
 
   try {
-    return await withRetries(async () => {
+    return await withRetries(key, async () => {
       const fetched = await getObject(key);
       if (!fetched) {
         // Deleted since the listing: the next run deletes its document.
@@ -389,7 +397,7 @@ async function removeDocument({
 }: Removal): Promise<IngestEvent> {
   const key = `${dataSource.name}/${documentId}`;
   try {
-    return await withRetries(async () => {
+    return await withRetries(key, async () => {
       if (!stillListed && (await headObject(key))) {
         return { outcome: "skipped", key, detail: "created during the run" };
       }
@@ -403,13 +411,24 @@ async function removeDocument({
 
 /**
  * Calls `fn` up to 3 times, waiting 1 s, then 4 s, between attempts, each
- * attempt limited to 10 minutes. An embedding failure or a Tika outage
+ * attempt limited to 10 minutes. Refuses a key whose earlier attempt (from
+ * any run in this process) is still running. An embedding failure or a Tika outage
  * (each already retried where it happened) and a timeout are not retried.
  */
-async function withRetries<T>(fn: () => Promise<T>): Promise<T> {
+async function withRetries<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (inFlight.has(key)) {
+    throw new Error("an earlier attempt at this file is still running");
+  }
   for (let attempt = 1; ; attempt++) {
+    const work = fn();
+    inFlight.add(key);
+    // Cleared when the attempt settles, even long after a timeout.
+    work.then(
+      () => inFlight.delete(key),
+      () => inFlight.delete(key),
+    );
     try {
-      return await withTimeout(fn());
+      return await withTimeout(work);
     } catch (error) {
       const retryable = !(
         error instanceof EmbeddingError ||
