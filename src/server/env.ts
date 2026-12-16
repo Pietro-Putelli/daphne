@@ -58,3 +58,15 @@ export function ingestConcurrency(value: string | undefined): number {
   }
   return concurrency;
 }
+
+export function tikaUrl(value: string | undefined): string {
+  const url = value ? URL.parse(value) : null;
+  if (!url?.hostname || !["http:", "https:"].includes(url.protocol)) {
+    throw new Error(
+      "TIKA_URL must be an http(s) URL, e.g. http://127.0.0.1:9998.",
+    );
+  }
+  // Without the trailing "/" `new URL("tika/html", url)` would drop the
+  // last path segment.
+  return url.href.endsWith("/") ? url.href : `${url.href}/`;
+}

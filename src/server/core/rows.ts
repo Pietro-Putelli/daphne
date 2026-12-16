@@ -44,6 +44,13 @@ export function parseInteger(value: unknown): number {
   return value;
 }
 
+export function parseBoolean(value: unknown): boolean {
+  if (typeof value !== "boolean") {
+    throw new Error(`Expected a boolean, got ${typeof value}.`);
+  }
+  return value;
+}
+
 export function parseDate(value: unknown): Date {
   if (!(value instanceof Date)) {
     throw new Error(`Expected a timestamp, got ${typeof value}.`);

@@ -18,7 +18,16 @@ import {
   listObjects,
   type StoredObject,
 } from "@/server/storage";
-import { isSupportedFileName, parseDocument } from "./parse";
+import {
+  isPdfFileName,
+  isSupportedFileName,
+  parseDocument,
+  type ParseResult,
+} from "./parse";
+import { ExtractionError, parsePdf } from "./pdf";
+
+/** The largest PDF ingest downloads; its text must still fit the text cap. */
+const maxPdfBytes = 50 * 1024 * 1024;
 
 // One ingest run: brings Postgres and Qdrant in line with the source bucket.
 // A run holds no state of its own: it compares the bucket with the latest
@@ -255,8 +264,9 @@ async function ingestFile({
 }): Promise<IngestEvent> {
   const { key, documentId } = object;
   // A cap on the file's size spares downloading what the cap on its text
-  // would reject anyway.
-  if (object.sizeBytes > maxDocumentTextBytes) {
+  // would reject anyway. A PDF's text is much smaller than the file.
+  const isPdf = isPdfFileName(documentId);
+  if (object.sizeBytes > (isPdf ? maxPdfBytes : maxDocumentTextBytes)) {
     return {
       outcome: "too-large",
       key,
@@ -272,18 +282,19 @@ async function ingestFile({
         return { outcome: "skipped", key, detail: "deleted during the run" };
       }
 
-      const parsed = parseDocument({
-        fileName: path.posix.basename(documentId),
-        bytes: fetched.body,
-      });
+      const fileName = path.posix.basename(documentId);
+      const parsed: ParseResult = isPdf
+        ? await parsePdf({
+            fileName,
+            bytes: fetched.body,
+            ocrEnabled: dataSource.ocrEnabled,
+          })
+        : parseDocument({ fileName, bytes: fetched.body });
       if (parsed.kind !== "parsed") {
         return {
           outcome: "not-parsed",
           key,
-          detail:
-            parsed.kind === "invalid-front-matter"
-              ? `invalid front matter: ${parsed.reason}`
-              : parsed.kind,
+          detail: parseProblem(parsed),
         };
       }
 
@@ -356,8 +367,8 @@ async function removeDocument({
 
 /**
  * Calls `fn` up to 3 times, waiting 1 s, then 4 s, between attempts, each
- * attempt limited to 10 minutes. An embedding failure (already retried by the
- * embedder) and a timeout are not retried.
+ * attempt limited to 10 minutes. An embedding failure or a Tika outage
+ * (each already retried where it happened) and a timeout are not retried.
  */
 async function withRetries<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
@@ -365,7 +376,9 @@ async function withRetries<T>(fn: () => Promise<T>): Promise<T> {
       return await withTimeout(fn());
     } catch (error) {
       const retryable = !(
-        error instanceof EmbeddingError || error instanceof FileTimeoutError
+        error instanceof EmbeddingError ||
+        error instanceof ExtractionError ||
+        error instanceof FileTimeoutError
       );
       if (!retryable || attempt === attemptsPerFile) throw error;
       await Bun.sleep(1000 * attempt ** 2);
@@ -401,6 +414,21 @@ async function forEachConcurrently<T>(
   await Promise.all(
     Array.from({ length: Math.min(concurrency, items.length) }, worker),
   );
+}
+
+function parseProblem(
+  parsed: Exclude<ParseResult, { kind: "parsed" }>,
+): string {
+  switch (parsed.kind) {
+    case "invalid-front-matter":
+      return `invalid front matter: ${parsed.reason}`;
+    case "extraction-failed":
+      return `text extraction failed: ${parsed.reason}`;
+    case "no-text":
+      return "no text extracted (a scan? enable OCR for the data source)";
+    default:
+      return parsed.kind;
+  }
 }
 
 function errorMessage(error: unknown): string {

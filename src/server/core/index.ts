@@ -6,6 +6,7 @@ export {
   createDataSource,
   findDataSource,
   listDataSources,
+  setDataSourceOcr,
   type DataSource,
   type DataSourceId,
 } from "./data-sources";

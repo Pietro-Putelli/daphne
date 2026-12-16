@@ -15,6 +15,7 @@
     "db:migrate": "bun run src/server/migrate.ts",
     "qdrant:init": "bun run src/server/init-qdrant.ts",
     "ingest": "bun run src/server/run-ingest.ts",
+    "data-source": "bun run src/server/data-source-settings.ts",
     "chunks": "bun run dev/print-chunks.ts",
     "sections": "bun run dev/print-sections.ts",
     "document": "bun run dev/document.ts",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1191.0",
     "@qdrant/js-client-rest": "1.18.0",
+    "htmlparser2": "9.1.0",
     "js-tiktoken": "1.0.21",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",

@@ -7,7 +7,7 @@
 // ingest at a time: see ingest/run.ts.
 import { parseArgs } from "node:util";
 import { getDb } from "./db";
-import { ingestConcurrency } from "./env";
+import { ingestConcurrency, tikaUrl } from "./env";
 import { runIngest, type IngestReport } from "./ingest";
 
 const watchIntervalMs = 60_000;
@@ -20,6 +20,8 @@ const { values } = parseArgs({
   },
 });
 const concurrency = ingestConcurrency(process.env.INGEST_CONCURRENCY);
+// Checked up front, so a missing setting fails the run, not every PDF.
+tikaUrl(process.env.TIKA_URL);
 
 try {
   if (values.watch) {

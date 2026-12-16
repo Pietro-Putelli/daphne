@@ -1,5 +1,11 @@
 import { getDb } from "../db";
-import { isRowId, parseDate, parseText, rowIdNumber } from "./rows";
+import {
+  isRowId,
+  parseBoolean,
+  parseDate,
+  parseText,
+  rowIdNumber,
+} from "./rows";
 
 /** The `data_sources.id` of a data source. */
 export type DataSourceId = number & { readonly __brand: "DataSourceId" };
@@ -11,6 +17,8 @@ export type DataSource = {
   /** Random and never reused: the data source's key in Qdrant. */
   uid: string;
   embeddingModel: string;
+  /** Whether PDF pages without a text layer are OCR'd at ingest. */
+  ocrEnabled: boolean;
   createdAt: Date;
 };
 
@@ -39,6 +47,25 @@ export async function findDataSource(name: string): Promise<DataSource | null> {
   return row ? parseDataSource(row) : null;
 }
 
+/**
+ * Turns OCR of PDF pages on or off for the data source. Returns null when no
+ * data source has this name.
+ */
+export async function setDataSourceOcr({
+  name,
+  ocrEnabled,
+}: {
+  name: string;
+  ocrEnabled: boolean;
+}): Promise<DataSource | null> {
+  const [row] = await getDb()`
+    UPDATE data_sources SET ocr_enabled = ${ocrEnabled}
+    WHERE name = ${name}
+    RETURNING *
+  `;
+  return row ? parseDataSource(row) : null;
+}
+
 /** Every data source, by name. */
 export async function listDataSources(): Promise<DataSource[]> {
   const rows = await getDb()`SELECT * FROM data_sources ORDER BY name`;
@@ -63,6 +90,7 @@ function parseDataSource(row: Record<string, unknown>): DataSource {
     name: parseText(row.name),
     uid: parseText(row.uid),
     embeddingModel: parseText(row.embedding_model),
+    ocrEnabled: parseBoolean(row.ocr_enabled),
     createdAt: parseDate(row.created_at),
   };
 }

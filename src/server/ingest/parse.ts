@@ -5,7 +5,7 @@ import { parsePlainText } from "./text";
 
 /** What a file says about itself, before core adds its title section. */
 export type ParsedDocument = {
-  /** Which parser read the file: `text/markdown` or `text/plain`. */
+  /** Which parser read the file: `text/markdown`, `text/plain` or `application/pdf`. */
   mimeType: string;
   title: string;
   tags: string[];
@@ -13,12 +13,18 @@ export type ParsedDocument = {
   content: Section;
 };
 
-/** The file extensions Daphne reads, lower case. */
-const supportedExtensions = [".md", ".markdown", ".txt"];
+/** Text files, read by `parseDocument`. Lower case. */
+const textExtensions = [".md", ".markdown", ".txt"];
+
+/** Whether the file is a PDF, read by `parsePdf` through Tika. */
+export function isPdfFileName(fileName: string): boolean {
+  return path.extname(fileName).toLowerCase() === ".pdf";
+}
 
 /** Whether ingest should download the file at all, from its name. */
 export function isSupportedFileName(fileName: string): boolean {
-  return supportedExtensions.includes(path.extname(fileName).toLowerCase());
+  const extension = path.extname(fileName).toLowerCase();
+  return textExtensions.includes(extension) || isPdfFileName(fileName);
 }
 
 /**
@@ -30,11 +36,16 @@ export type ParseResult =
   | { kind: "unsupported-type" }
   | { kind: "invalid-encoding" }
   | { kind: "empty" }
-  | { kind: "invalid-front-matter"; reason: string };
+  | { kind: "invalid-front-matter"; reason: string }
+  /** A PDF Tika refused, e.g. encrypted or broken. */
+  | { kind: "extraction-failed"; reason: string }
+  /** A PDF with no text on any page: a scan, when OCR is off. */
+  | { kind: "no-text" };
 
 /**
- * Turns a file's bytes into a section tree, choosing the parser by the file's
- * extension. Text files must be UTF-8.
+ * Turns a text file's bytes into a section tree, choosing the parser by the
+ * file's extension. Text files must be UTF-8. PDFs are `unsupported-type`
+ * here: they need Tika, through `parsePdf`.
  */
 export function parseDocument({
   fileName,
@@ -43,8 +54,8 @@ export function parseDocument({
   fileName: string;
   bytes: Uint8Array;
 }): ParseResult {
-  if (!isSupportedFileName(fileName)) return { kind: "unsupported-type" };
   const extension = path.extname(fileName).toLowerCase();
+  if (!textExtensions.includes(extension)) return { kind: "unsupported-type" };
 
   let text: string;
   try {

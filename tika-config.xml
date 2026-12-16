@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<properties>
+  <server>
+    <!-- Parse inside the server process instead of a forked child, as the
+         reference setup does: simpler and faster to start. The cost: no
+         watchdog child, so X-Tika-Timeout-Millis may not stop a parser that
+         hangs, and a crash takes the server down (compose restarts it; a
+         hang is only cut off by ingest's 5-minute request timeout, the
+         thread stays busy until Tika is restarted). -->
+    <noFork>true</noFork>
+  </server>
+</properties>

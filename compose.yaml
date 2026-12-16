@@ -29,6 +29,21 @@ services:
       timeout: 3s
       retries: 30
 
+  # Text extraction for PDFs. The -full image includes Tesseract for OCR.
+  tika:
+    image: apache/tika:3.2.3.0-full
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9998:9998"
+    volumes:
+      - ./tika-config.xml:/tika-config.xml:ro
+    command: ["-c", "/tika-config.xml"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/9998"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
 volumes:
   postgres:
   qdrant:

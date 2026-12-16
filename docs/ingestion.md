@@ -19,7 +19,7 @@ S3 object
 | --------------------------- | -------------------------------------------- |
 | Source bucket access        | `src/server/storage.ts`                      |
 | Ingest worker               | `src/server/ingest/run.ts`, `run-ingest.ts`  |
-| File → section tree         | `src/server/ingest/`                         |
+| File → section tree         | `src/server/ingest/` (PDFs: `pdf.ts`, Tika)  |
 | Section tree, title section | `src/server/core/sections.ts`                |
 | Tokenizer, splitter         | `src/server/core/tokens.ts`, `splitter.ts`   |
 | Embedding                   | `src/server/core/embedder.ts`                |
@@ -150,13 +150,29 @@ Files must be valid UTF-8; an invalid file is reported, not indexed with
 replacement characters. A byte-order mark is stripped and Windows line
 endings are normalised.
 
-### PDFs (later)
+### PDFs: Apache Tika
 
-Text will be extracted by Apache Tika, a container that runs alongside the
-app. Each page becomes a section headed `$pdfPage: n/N`, so citations can
-name the page, and its paragraphs become leaves. Tika doesn't recover
-headings.
+**Code:** `src/server/ingest/pdf.ts`; Tika runs in compose (`tika`,
+`tika-config.xml`).
 
+- **Chose:** Tika's HTML handler (`PUT /tika/html`, JSON response). Each
+  `<div class="page">` with text becomes one section headed
+  `$pdfPage: n/N`, so citations can name the page. `N` counts every page,
+  blank ones included. Tika doesn't recover headings, so pages are flat.
+- **Title:** the PDF's own `dc:title` when it has one, else the file name.
+- **OCR:** off by default (`X-Tika-PDFOcrStrategy: no_ocr`). A scan then has
+  no text and is reported "no text extracted", not indexed empty. Turn it on
+  per data source with `bun run data-source <name> --ocr on` (`auto`: only
+  pages without a text layer are OCR'd, by Tesseract). Files already
+  ingested are re-read by `bun run rechunk`; a scan that was never indexed
+  is picked up by the next ingest.
+- **Limits:** PDFs up to 50 MB; Tika gives up on a file after 60 s
+  (`X-Tika-Timeout-Millis`). An HTTP error from Tika (encrypted, broken
+  file) is reported as "text extraction failed"; Tika unreachable is
+  retried twice (1 s, then 4 s) and then fails the file.
+- **Known limits:** tables and multi-column layouts come out flattened;
+  repeated headers and footers add noise; Tesseract is slow and makes
+  mistakes ("RoLLback" for "Rollback" in the sample scan).
 - **Rejected:** _a hosted OCR model returning Markdown:_ better headings and
   tables, but a cost per page and the content leaves our infrastructure.
 
