@@ -24,6 +24,6 @@ revision.
   deleted. _Rejected:_ making search return only chunks of the exact latest
   revision; it needs content hashes in point ids and a stricter write order,
   and the copy already guarantees what the reader sees.
-- **Elasticsearch for browsing:** folders and titles only. Keyword search
-  over chunk text and reranking are left out until an evaluation set shows
-  they help.
+- **Browsing comes from Postgres:** folders, titles and tags (see
+  [Storage](../storage.md#browsing)). Keyword search over chunk text and
+  reranking are left out until an evaluation set shows they help.

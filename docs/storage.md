@@ -3,12 +3,11 @@
 Where documents and chunks live once [ingestion](ingestion.md) has produced
 them, how they are indexed, and how the stores stay consistent.
 
-| Store         | Holds                                          | Role                      |
-| ------------- | ---------------------------------------------- | ------------------------- |
-| S3            | the original files                             | input, never modified     |
-| Postgres      | data sources and document revisions            | the source of truth       |
-| Qdrant        | one point per chunk: vector, text, filter data | vector search             |
-| Elasticsearch | documents and folders (planned, see below)     | browsing and title search |
+| Store    | Holds                                          | Role                                     |
+| -------- | ---------------------------------------------- | ---------------------------------------- |
+| S3       | the original files                             | input, never modified                    |
+| Postgres | data sources and document revisions            | the source of truth; browsing and titles |
+| Qdrant   | one point per chunk: vector, text, filter data | vector search                            |
 
 **Write order:** Qdrant first, Postgres last. Postgres only names a revision
 as current once its chunks exist. After a crash in between, Postgres still
@@ -26,8 +25,7 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 ### Postgres is the source of truth
 
 - **Chose:** Postgres decides which documents exist and which revision is
-  current. Qdrant and Elasticsearch are derived and can be rebuilt from S3
-  and Postgres.
+  current. Qdrant is derived and can be rebuilt from S3 and Postgres.
 - **Why:** transactions and constraints. Search checks its hits against
   Postgres, so a leftover vector never reaches a user.
 - **Rejected:** _Qdrant's payload as the record:_ no transactions across
@@ -37,10 +35,10 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 ### A random `uid` per data source
 
 - **Chose:** `uid`, random and never reused, identifies the data source in
-  Qdrant (the `data_source_uid` field) and Elasticsearch.
+  Qdrant (the `data_source_uid` field).
 - **Rejected:**
-  - _The name:_ renaming a data source would rewrite every point and every
-    Elasticsearch entry. With `uid`, a rename touches one row.
+  - _The name:_ renaming a data source would rewrite every point. With
+    `uid`, a rename touches one row.
   - _The numeric `id`:_ Postgres can hand out the same number again after a
     reset or restore, or on another machine, while Qdrant keeps its points.
     A new data source could then inherit an old one's chunks. A random id
@@ -96,14 +94,6 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 - **Cost:** no schema diffing or automatic rollback.
 - **Revisit when:** more people change the schema often.
 
-### Left out
-
-- **Deleting documents:** out of scope (see the [overview](README.md)), so
-  there is no `deleted` status.
-- **`ocr_enabled`, `max_chunk_size`, `s3_last_modified`:** nothing reads
-  them. The chunk size is a [code constant](ingestion.md#512-tokens-a-constant-in-code),
-  and the ETag alone tells whether an object changed.
-
 ## Qdrant
 
 **Code:** `src/server/core/vectors.ts` (the only access to Qdrant),
@@ -132,16 +122,103 @@ on.
   shares it.
 - **`m=0`, `payload_m=16`:**
   - `m=0`: Qdrant builds **no graph over the whole collection**.
-  - `payload_m=16`: for every **indexed keyword field**, Qdrant builds a
-    separate graph for **each value with enough points**. For
-    `data_source_uid`, that is one graph per data source.
+  - `payload_m=16`: for every **indexed keyword field that allows it**,
+    Qdrant builds a separate graph for **each value with enough points**.
+    For `data_source_uid`, that is one graph per data source.
   - A search filtered on one data source walks only that data source's
     graph, and no memory goes to a graph no query should use.
+- **Which fields get graphs:** see [below](#which-fields-get-graphs).
 - **Rejected:** _Qdrant's default global graph (`m=16`):_ neighbours cross
   data sources, so a filtered search walks other data sources' points and
   throws them away.
 - **Consequence:** search makes one call per data source (see
   [search](search/README.md)).
+
+### Which fields get graphs
+
+"Index" means two different things in Qdrant, and a search uses both.
+
+A search asks: **"the 10 chunks most similar to my question, but only inside
+`runbooks/`"**. That is two separate problems:
+
+1. **Which chunks are allowed?** Only those in `runbooks/`.
+2. **Which allowed chunks are most similar to the question?**
+
+**The payload index solves problem 1.** It is a plain lookup list, like the
+index at the back of a book:
+
+```
+parents = "runbooks"    → chunks 12, 40, 97, 130 …
+parents = "onboarding"  → chunks 3, 8, 55 …
+```
+
+It knows nothing about meaning; it only says which chunks carry a value. It
+answers "is chunk 40 in `runbooks/`?" instantly, and "how many chunks are in
+`runbooks/`?".
+
+**The HNSW graph solves problem 2.** Every chunk is a vector: a point placed
+by meaning, so chunks about failover sit near each other and chunks about
+onboarding sit elsewhere. Finding the most similar chunks the slow way means
+comparing the question with every vector. The graph avoids that: each vector
+is linked to its closest neighbours, like a map of similar chunks. A search
+starts somewhere, jumps to whichever neighbour is closer to the question, and
+repeats until it can't get closer. It visits a few hundred vectors instead of
+all of them.
+
+**How they work together** in that search:
+
+1. Qdrant walks the graph toward chunks similar to the question.
+2. For each chunk it reaches, it asks the payload index "is this in
+   `runbooks/`?" Yes: keep it. No: skip it and keep walking.
+3. It stops when it has the 10 best allowed chunks.
+
+**What `enable_hnsw: false` on `parents` means:** the lookup list for
+`parents` stays, so step 2 still works; Qdrant just doesn't build an extra
+graph for each folder. The search walks the data source's graph (step 1) and
+uses the `parents` list to filter (step 2). In short: the payload index says
+which chunks are allowed, the graph finds the most similar ones fast, and
+`parents` needs only the first.
+
+Two rules decide whether a value gets a graph:
+
+1. **Is the field eligible?** With `payload_m=16`, every keyword-indexed
+   field is, unless its index sets `enable_hnsw: false`.
+2. **Is the value big enough?** Even on an eligible field, Qdrant only
+   builds a graph for a value on more than about 1,600 points (see
+   [when graphs are built](#when-graphs-are-built)). Smaller values never
+   get one.
+
+Both rules applied to a handbook of 30,000 chunks:
+
+| Field                                | Eligible? | Points per value                                                    | Graph built?                        |
+| ------------------------------------ | --------- | ------------------------------------------------------------------- | ----------------------------------- |
+| `data_source_uid`                    | yes       | `<handbook>`: 30,000                                                | **yes**, the one every search walks |
+| `document_id`                        | yes       | one document: about 5 to 50                                         | **no**: rule 2 stops it             |
+| `parents`, if it were eligible       | yes       | `"engineering-handbook"`: 30,000 (every point); `"runbooks"`: 8,000 | yes, but unwanted                   |
+| `parents`, with `enable_hnsw: false` | **no**    | same                                                                | **no**                              |
+| `tags`                               | yes       | `"ops"`: however many chunks carry it                               | only for very common tags           |
+
+- **Why only `parents`: it's about size.** The setting only matters for a
+  field whose values are big enough to get graphs:
+  - `document_id`: its values are always small (one document's chunks), so
+    rule 2 already stops every graph. Nothing to disable.
+  - `data_source_uid`: its values are big, and those graphs are the ones
+    every search walks. We want them.
+  - `parents`: its values are big too (the data source name is on every
+    point, a folder can hold thousands), but those graphs would only copy
+    the data source graph. So it is the one field we disable.
+  - `tags`: a tag is rarely on enough chunks to get a graph, and when it is,
+    the graph isn't a copy of another, so it stays on.
+- **`parents` needs `enable_hnsw: false` because its values are big.** The
+  data source's name is on every point, so its graph would be an exact copy
+  of the `data_source_uid` graph, and big folders would get partial copies.
+- **The setting removes only the graph.** `parents` keeps its payload index,
+  which is what filters a search to one folder: Qdrant walks the data
+  source's graph and keeps only that folder's points, or, for a small
+  folder, compares its points one by one.
+
+In practice the graphs are the data source graphs, plus a few for common
+tags.
 
 ### When graphs are built
 
@@ -168,29 +245,29 @@ is never built when the collection is created:
 **Example** (invented sizes): the handbook has 30,000 chunks, the
 architecture decisions 500.
 
-| Indexed value                   | Points | Graph?                                |
-| ------------------------------- | ------ | ------------------------------------- |
-| `data_source_uid = <handbook>`  | 30,000 | yes: every handbook search walks it   |
-| `data_source_uid = <decisions>` | 500    | no: compared directly, exact and fast |
-| `parents = "runbooks"`          | 8,000  | yes                                   |
-| `tags = "draft"`                | 40     | no                                    |
-| one `document_id`               | a few  | no                                    |
+| Indexed value                   | Points | Graph?                                 |
+| ------------------------------- | ------ | -------------------------------------- |
+| `data_source_uid = <handbook>`  | 30,000 | yes: every handbook search walks it    |
+| `data_source_uid = <decisions>` | 500    | no: compared directly, exact and fast  |
+| `parents = "runbooks"`          | 8,000  | no: `parents` has `enable_hnsw: false` |
+| `tags = "draft"`                | 40     | no                                     |
+| one `document_id`               | a few  | no                                     |
 
 For Daphne v1 (tens of thousands of chunks at most), graphs only start to
 appear. The settings cost nothing now and are right as data grows.
 
 ### Payload and indexes
 
-| Field               | Index               | Used for                                  |
-| ------------------- | ------------------- | ----------------------------------------- |
-| `data_source_uid`   | keyword, **tenant** | the filter on every call                  |
-| `document_id`       | keyword             | replacing one document's points           |
-| `parents`           | keyword             | searching within a folder                 |
-| `tags`              | keyword             | searching by tag                          |
-| `source_updated_at` | integer             | date filters                              |
-| `chunk_index`       | none                | order, neighbouring chunks (read back)    |
-| `chunk_hash`        | none                | the embedding cache (read back)           |
-| `text`              | none                | returned by search without another lookup |
+| Field               | Index                         | Used for                                  |
+| ------------------- | ----------------------------- | ----------------------------------------- |
+| `data_source_uid`   | keyword, **tenant**           | the filter on every call                  |
+| `document_id`       | keyword                       | replacing one document's points           |
+| `parents`           | keyword, `enable_hnsw: false` | searching within a folder                 |
+| `tags`              | keyword                       | searching by tag                          |
+| `source_updated_at` | integer                       | date filters                              |
+| `chunk_index`       | none                          | order, neighbouring chunks (read back)    |
+| `chunk_hash`        | none                          | the embedding cache (read back)           |
+| `text`              | none                          | returned by search without another lookup |
 
 - **A keyword index** works like the index at the back of a book: for each
   value, the list of points that have it. Qdrant jumps straight to the
@@ -218,11 +295,13 @@ other folders can leave one result, or none.
     can't match `runbooks/` as a prefix.
   - _Listing the folder's documents in Postgres and filtering on
     `document_id ∈ […]`:_ works for 20 documents, not for 5,000.
-- **Cost:** common `parents` and `tags` values get their own graphs. The
-  data source's name is in every point's `parents`, so its graph covers
-  exactly the same points as the `data_source_uid` graph: a duplicate. At
-  30,000 chunks it is about 4 MB next to 180 MB of vectors. See the open
-  decisions.
+- **No graphs of its own (`enable_hnsw: false`):** the data source's name is
+  in every point's `parents`, so its graph would cover exactly the same
+  points as the `data_source_uid` graph, and each folder's graph would
+  repeat part of it. Without them, a folder search walks the data source's
+  graph and keeps only that folder's points; a small folder is compared
+  point by point. The index still makes the filter fast and lets Qdrant
+  count matches.
 
 ### Writing a document
 
@@ -273,10 +352,9 @@ collection and re-embedding, a few dollars at our size.
 
 ### Repair
 
-Postgres wins: anything in Qdrant or Elasticsearch without a `latest` row is
-an orphan.
+Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
-- **Prevention first:** writes go Qdrant → Postgres → Elasticsearch, and
+- **Prevention first:** writes go Qdrant → Postgres, and
   every step is idempotent, so re-running ingest repairs most failures.
 - **`bun run reconcile`:** deletes orphaned points and re-ingests documents
   whose chunk count differs from Qdrant's. _Rejected:_ cleaning up by hand.
@@ -287,24 +365,76 @@ an orphan.
 
 ## Browsing
 
-The plan uses Elasticsearch for listing folders and searching titles. At v1
-size Postgres can do both from the `documents` table it already has:
+**Code:** a migration adding the indexes below, and `GET /api/browse`
+(planned).
 
-| Need                             | In Postgres                                 |
-| -------------------------------- | ------------------------------------------- |
-| List a folder                    | `parents` with a GIN index (`parents @> …`) |
-| Search titles, tolerant of typos | `pg_trgm` with a trigram index on `title`   |
-| Filter by tags or date           | `tags @> …`, `source_updated_at`            |
+Browsing finds documents without a question to embed: list a folder, find a
+document by its title, filter by tag. The web app uses it, and so will the
+agent: its "list this folder" and "find a document named…" tools run these
+queries before it reads any text.
 
-Postgres would mean no third store to keep in step and no rebuild command.
-Elasticsearch pays off with relevance-ranked, multilingual title search over
-millions of documents, or keyword search over chunk text alongside vectors.
-Undecided; see below.
+### Postgres, not Elasticsearch
 
-## Open decisions
+- **Chose:** query the `latest` rows of `documents`, which already hold
+  `title`, `parents`, `tags` and `source_updated_at`, with four partial
+  indexes:
 
-1. **The data source name in `parents`:** drop it to avoid the duplicate
-   graph? `data_source_uid` already identifies the data source.
-2. **Browsing:** Postgres for v1 (recommended), or Elasticsearch?
-3. **The data-source separation check:** a `bun test` with Qdrant in CI, or
-   a one-off script?
+  ```sql
+  CREATE EXTENSION pg_trgm;
+  CREATE INDEX documents_latest_parents ON documents USING GIN (parents) WHERE status = 'latest';
+  CREATE INDEX documents_latest_parent  ON documents (data_source_id, (parents[2])) WHERE status = 'latest';
+  CREATE INDEX documents_latest_title   ON documents USING GIN (title gin_trgm_ops) WHERE status = 'latest';
+  CREATE INDEX documents_latest_tags    ON documents USING GIN (tags) WHERE status = 'latest';
+  ```
+
+- **Why:** no third store to run, keep in step and rebuild. Browsing reads
+  the source of truth, so it can't show a document Postgres has replaced.
+- **Rejected:** _Elasticsearch:_ it would hold a copy of the same fields
+  (folders, titles, tags, never chunk text) and need its own write step,
+  repair and rebuild command.
+- **Cost:** titles are not ranked with BM25 (see below).
+- **Revisit when:** titles reach millions of rows, users search in several
+  languages or with synonyms, or the UI needs live counts over large result
+  sets.
+
+### How the indexes work
+
+A GIN index splits each value into pieces when the row is written and keeps,
+for each piece, the list of rows that contain it:
+
+```
+row  parents                                            GIN: piece → rows
+1    [runbooks/oncall/pager.md, runbooks/oncall/,       runbooks/        → 1, 2
+      runbooks/, ops]                                    runbooks/oncall/ → 1
+2    [runbooks/db.md, runbooks/, ops]                   decisions/       → 3
+3    [decisions/pg.md, decisions/, ops]                 ops              → 1, 2, 3
+```
+
+`parents @> ARRAY['runbooks/']` reads one list (rows 1 and 2) instead of
+every row. A plain B-tree can't do this: it indexes the whole array as one
+value. `tags` works the same way.
+
+- **Direct children:** `parents[2]` is the nearest folder, so
+  `parents[2] = 'runbooks/'` lists a folder without its subfolders' files.
+- **Titles:** `pg_trgm` splits text into three-letter pieces, so `sentinel`
+  becomes `sen ent nti tin ine nel` (plus padded edges). `title ILIKE
+'%sentinel%'` looks up rows that have all six, then checks the real match
+  on those few. The same pieces tolerate typos: `sentinal` shares 6 of
+  9 with `sentinel`, so `'sentinal' <% title` still finds it, ranked by
+  `word_similarity`. Queries shorter than three letters give no pieces and
+  read the data source's rows instead.
+- **`WHERE status = 'latest'` on every query:** the indexes skip
+  superseded revisions, and a query without that condition can't use them.
+
+Measured on 200,000 rows: a folder listing went from 36 ms to 5 ms, a title
+search from 80 ms to 0.1 ms.
+
+### No BM25 ranking yet
+
+BM25 ranks a match higher when its words are rare across all documents.
+Postgres's built-in ranking doesn't look at other documents, and this setup
+ranks titles by trigram similarity. For short titles that rarely changes the
+first result, so it isn't needed for v1. When search evaluation exists, it
+will tell whether keyword ranking helps, for titles or for chunk text. If it
+does, the first option is BM25-style sparse vectors in Qdrant, next to the
+dense ones, rather than a new store.
