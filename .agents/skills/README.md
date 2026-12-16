@@ -11,7 +11,7 @@ Optional third-party skills that a developer installs locally, such as `vercel-r
 | [code-organization](code-organization/SKILL.md)                                                   | Deciding where new code goes and how modules depend on each other                                 |
 | [codebase-design](codebase-design/SKILL.md)                                                       | Designing a module's interface: deep modules, seams, functional core, errors as values, red flags |
 | [domain-modelling](domain-modelling/SKILL.md)                                                     | Settling domain terms in `CONTEXT.md`, finding bounded contexts, recording an ADR                 |
-| [coding-style](coding-style/SKILL.md)                                                             | Writing or refactoring TypeScript: names, functions, abstraction, comments, errors                |
+| [coding-style](coding-style/SKILL.md)                                                             | Writing or refactoring TypeScript: names, functions, layout, abstraction, comments, errors        |
 | [typescript-best-practices](typescript-best-practices/SKILL.md)                                   | Reading or editing `.ts` and `.tsx` files                                                         |
 | [principle-type-system-discipline](principle-type-system-discipline/SKILL.md)                     | Designing types and function signatures                                                           |
 | [principle-boundary-discipline](principle-boundary-discipline/SKILL.md)                           | Validating input at HTTP, database, environment, and connector boundaries                         |

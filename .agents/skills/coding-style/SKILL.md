@@ -1,6 +1,6 @@
 ---
 name: coding-style
-description: Sets how code is written in Daphne: naming, function size and shape, duplication versus abstraction, comments, errors, and testability. Use when writing or refactoring any TypeScript in the repo, when deciding whether to extract a function or shared helper, and when reviewing code quality.
+description: Sets how code is written in Daphne: naming, function size and shape, layout and blank lines, duplication versus abstraction, comments, errors, and testability. Use when writing or refactoring any TypeScript in the repo, when deciding whether to extract a function or shared helper, and when reviewing code quality.
 ---
 
 # Coding style
@@ -22,6 +22,38 @@ Write code that a reader, human or agent, can change correctly after one read. F
 - **Use an object parameter** once there are three or more arguments, or two of the same type.
 - **Return early** on invalid or empty cases instead of nesting.
 - **Keep effects visible.** A function that writes to the database, calls a model, or sends a request says so in its name or its async signature. Pure functions stay pure.
+
+## Layout
+
+Prettier owns the mechanics: indentation, the 80-column wrap, quotes, semicolons, and trailing commas. Run `bun run format` and don't hand-format against it. Prettier keeps the blank lines you write, collapsing runs of them to one, but never adds any. Vertical spacing is yours:
+
+- Put one blank line between top-level declarations: functions, types, and groups of related constants.
+- Split a function body into paragraphs, one per step: read the input, guard, compute, write, return. Put one blank line between paragraphs and none inside one.
+- Put a blank line after a run of early returns, and before and after a multi-line `if`, `for`, or `try` that sits among other statements.
+- Put a blank line before the final `return` of a function longer than a few lines.
+- A comment that explains a paragraph sits directly above it, with no blank line in between.
+
+Keep each line to one idea:
+
+- Name an intermediate value instead of nesting calls more than two deep or chaining a long expression.
+- No nested ternaries. Use an `if` with early returns, or a lookup object.
+- Keep nesting to about three levels. Return early or extract a named step instead.
+- In a file, put the exported entry point first, then helpers in the order it calls them, with each type next to its first use.
+
+```ts
+export async function chunkStoredDocument(key: string) {
+  const stored = await getObject(key);
+  if (stored === null) return { kind: "not-found" };
+
+  const parsed = parseDocument({ bytes: stored.body, fileName: key });
+  if (parsed.kind !== "parsed") return parsed;
+
+  // The tree, not the raw text, so every chunk starts with its heading path.
+  const chunks = splitDocument({ tree: parsed.document.content });
+
+  return { kind: "chunked", chunks };
+}
+```
 
 ## Duplication and abstraction
 
@@ -52,6 +84,7 @@ Write code that a reader, human or agent, can change correctly after one read. F
 ## Before you finish
 
 - [ ] Names use product terms, one term per concept.
+- [ ] Function bodies are split into paragraphs by blank lines; no nested ternaries or calls nested more than two deep.
 - [ ] No mode flags, one-caller wrappers, or new helpers that duplicate an existing one.
 - [ ] Each new abstraction has at least three callers or a domain name.
 - [ ] Comments explain contracts and reasons only.
