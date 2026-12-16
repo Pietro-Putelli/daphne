@@ -49,3 +49,23 @@ browse:  folder, title or tag → Postgres indexes → documents
 | Connectors (GitHub, Notion, Drive)          | Each only needs to write files to the bucket                               | A team asks for a source                                     |
 | Word and PowerPoint                         | Same extraction service as PDF, more parsing to test                       | PDF extraction is stable                                     |
 | Hybrid search and reranking                 | Needs an evaluation set to prove it helps                                  | Search evaluation shows keyword misses                       |
+
+## End-to-end test
+
+`tests/e2e/ingest-search.test.ts` runs the whole pipeline against the real
+services: it seeds `dev/sample-docs/` under two scratch data sources
+(`scratch-e2e-…`) in the source bucket, ingests, searches with folder and
+tag filters, browses (including a title typo), edits and deletes a file,
+kills an ingest midway and re-runs it, repairs deliberate orphans, and
+re-chunks after a chunk-size change. It deletes its scratch objects, chunks
+and rows at the end.
+
+It is skipped unless `DAPHNE_E2E=1`, because it needs AWS and OpenAI
+credentials and the compose services (Postgres, Qdrant, Tika):
+
+```sh
+docker compose up -d --wait && bun run db:migrate && bun run qdrant:init
+DAPHNE_E2E=1 bun test tests/e2e
+```
+
+It embeds the sample documents a few times: well under a cent per run.
