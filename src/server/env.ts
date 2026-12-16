@@ -25,3 +25,18 @@ export function sourcesBucket(value: string | undefined): string {
   }
   return value;
 }
+
+export function qdrantUrl(value: string | undefined): string {
+  const url = value ? URL.parse(value) : null;
+  if (!url?.hostname || !["http:", "https:"].includes(url.protocol)) {
+    throw new Error(
+      "QDRANT_URL must be an http(s) URL, e.g. http://127.0.0.1:6333.",
+    );
+  }
+  return url.href;
+}
+
+/** Local Qdrant needs no key; a hosted one does. */
+export function qdrantApiKey(value: string | undefined): string | undefined {
+  return value || undefined;
+}

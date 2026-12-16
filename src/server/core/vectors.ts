@@ -1,0 +1,311 @@
+import { QdrantClient, type Schemas } from "@qdrant/js-client-rest";
+import { qdrantApiKey, qdrantUrl } from "../env";
+import type { DataSource } from "./data-sources";
+import { parseInteger, parseText, parseTextArray } from "./rows";
+
+// Daphne's only access to Qdrant: no other file imports the client.
+//
+// Every data source shares one collection per embedding model, so the
+// `data_source_uid` field is all that keeps them apart. Every function here
+// takes the data source it acts on and adds that field itself: to the filter
+// of every read, update and delete, and to the payload of every write. A
+// caller cannot reach another data source's chunks, or forget the filter.
+
+/** The embedding models Daphne stores vectors for, and their vector size. */
+const vectorModels = [
+  { embeddingModel: "text-embedding-3-large", dimensions: 1536 },
+];
+
+/** What a chunk point stores besides its vector and its data source. */
+export type ChunkPayload = {
+  documentId: string;
+  parents: string[];
+  tags: string[];
+  sourceUpdatedAt: Date;
+  chunkIndex: number;
+  chunkHash: string;
+  text: string;
+};
+
+export type ChunkPoint = { vector: number[]; payload: ChunkPayload };
+
+/** Selects chunks within one data source. No field selects all of them. */
+export type ChunkFilter = { documentId?: string };
+
+/**
+ * Creates each model's collection and its payload indexes, skipping what
+ * already exists, so it is safe to run again (`bun run qdrant:init`).
+ *
+ * Settings: `m: 0` builds no graph over the whole collection, and
+ * `payload_m: 16` builds one graph per indexed keyword value with enough
+ * points, so each data source gets its own graph. Qdrant builds those graphs
+ * later, in the background, and only for fields indexed by then: the indexes
+ * must exist before any data.
+ */
+export async function createChunkCollections(): Promise<
+  { collection: string; isNew: boolean }[]
+> {
+  const client = qdrant();
+  const results = [];
+
+  for (const { embeddingModel, dimensions } of vectorModels) {
+    const collection = collectionName(embeddingModel, dimensions);
+    const { exists } = await client.collectionExists(collection);
+
+    if (!exists) {
+      await client.createCollection(collection, {
+        vectors: { size: dimensions, distance: "Cosine" },
+        hnsw_config: { m: 0, payload_m: 16 },
+      });
+    }
+
+    // Creating an index that exists is a no-op with the same schema, and
+    // replaces it with a new one.
+    for (const [field, schema] of payloadIndexes) {
+      await client.createPayloadIndex(collection, {
+        field_name: field,
+        field_schema: schema,
+        wait: true,
+      });
+    }
+    results.push({ collection, isNew: !exists });
+  }
+
+  return results;
+}
+
+/**
+ * The fields search and ingest filter on. `chunk_index`, `chunk_hash` and
+ * `text` are only read back, so they have none.
+ */
+const payloadIndexes: [string, Schemas["PayloadFieldSchema"]][] = [
+  // Every call filters on it. As a tenant, each data source's points are also
+  // stored together on disk.
+  ["data_source_uid", { type: "keyword", is_tenant: true }],
+  ["document_id", { type: "keyword" }],
+  // Filterable without graphs of its own: the data source name is in every
+  // chunk's `parents`, so its graph would repeat the data source's graph, and
+  // each folder's would repeat part of it.
+  ["parents", { type: "keyword", enable_hnsw: false }],
+  ["tags", { type: "keyword" }],
+  ["source_updated_at", { type: "integer" }],
+];
+
+/**
+ * Writes chunks under random ids: callers delete a document's
+ * old points first, so a retry never leaves duplicates.
+ */
+export async function writeChunkPoints({
+  dataSource,
+  points,
+}: {
+  dataSource: DataSource;
+  points: ChunkPoint[];
+}): Promise<void> {
+  const collection = collectionFor(dataSource);
+
+  // Batches of 128 keep each request small.
+  for (let start = 0; start < points.length; start += 128) {
+    await qdrant().upsert(collection, {
+      wait: true,
+      points: points.slice(start, start + 128).map((point) => ({
+        id: crypto.randomUUID(),
+        vector: point.vector,
+        payload: {
+          ...storedPayload(point.payload),
+          data_source_uid: dataSource.uid,
+        },
+      })),
+    });
+  }
+}
+
+export async function deleteChunkPoints({
+  dataSource,
+  filter,
+}: {
+  dataSource: DataSource;
+  filter: ChunkFilter;
+}): Promise<void> {
+  await qdrant().delete(collectionFor(dataSource), {
+    wait: true,
+    filter: scopedFilter(dataSource, filter),
+  });
+}
+
+/** Yields matching chunks, with their vectors when asked (for reuse). */
+export async function* readChunkPoints({
+  dataSource,
+  filter,
+  withVectors,
+}: {
+  dataSource: DataSource;
+  filter: ChunkFilter;
+  withVectors: boolean;
+}): AsyncGenerator<{ payload: ChunkPayload; vector: number[] | null }> {
+  const collection = collectionFor(dataSource);
+  let offset: Schemas["ExtendedPointId"] | null = null;
+
+  do {
+    const page = await qdrant().scroll(collection, {
+      filter: scopedFilter(dataSource, filter),
+      limit: 1024,
+      offset: offset ?? undefined,
+      with_payload: true,
+      with_vector: withVectors,
+    });
+    for (const point of page.points) {
+      yield {
+        payload: parseChunkPayload(point.payload),
+        vector: withVectors ? parseVector(point.vector) : null,
+      };
+    }
+    // The next page's first point id, or nothing after the last page.
+    const next = page.next_page_offset;
+    offset = typeof next === "string" || typeof next === "number" ? next : null;
+  } while (offset !== null);
+}
+
+/** Changes document metadata on every matching chunk, without re-embedding. */
+export async function updateChunkMetadata({
+  dataSource,
+  filter,
+  metadata,
+}: {
+  dataSource: DataSource;
+  filter: ChunkFilter;
+  metadata: Partial<Pick<ChunkPayload, "parents" | "tags" | "sourceUpdatedAt">>;
+}): Promise<void> {
+  const payload: Record<string, unknown> = {};
+  if (metadata.parents) payload.parents = metadata.parents;
+  if (metadata.tags) payload.tags = metadata.tags;
+  if (metadata.sourceUpdatedAt) {
+    payload.source_updated_at = metadata.sourceUpdatedAt.getTime();
+  }
+
+  await qdrant().setPayload(collectionFor(dataSource), {
+    wait: true,
+    payload,
+    filter: scopedFilter(dataSource, filter),
+  });
+}
+
+/** The `limit` chunks nearest to `vector`, best first. */
+export async function searchChunkPoints({
+  dataSource,
+  vector,
+  filter,
+  limit,
+}: {
+  dataSource: DataSource;
+  vector: number[];
+  filter: ChunkFilter;
+  limit: number;
+}): Promise<{ score: number; payload: ChunkPayload }[]> {
+  const { points } = await qdrant().query(collectionFor(dataSource), {
+    query: vector,
+    filter: scopedFilter(dataSource, filter),
+    limit,
+    with_payload: true,
+  });
+
+  return points.map((point) => ({
+    score: point.score,
+    payload: parseChunkPayload(point.payload),
+  }));
+}
+
+export async function countChunkPoints({
+  dataSource,
+  filter,
+}: {
+  dataSource: DataSource;
+  filter: ChunkFilter;
+}): Promise<number> {
+  const { count } = await qdrant().count(collectionFor(dataSource), {
+    filter: scopedFilter(dataSource, filter),
+    exact: true,
+  });
+
+  return count;
+}
+
+let client: QdrantClient | undefined;
+
+function qdrant(): QdrantClient {
+  return (client ??= new QdrantClient({
+    url: qdrantUrl(process.env.QDRANT_URL),
+    apiKey: qdrantApiKey(process.env.QDRANT_API_KEY),
+  }));
+}
+
+function collectionName(embeddingModel: string, dimensions: number): string {
+  return `chunks_${embeddingModel}_${dimensions}`;
+}
+
+/** A data source's collection, from the model its vectors come from. */
+function collectionFor(dataSource: DataSource): string {
+  const model = vectorModels.find(
+    (candidate) => candidate.embeddingModel === dataSource.embeddingModel,
+  );
+  if (!model) {
+    throw new Error(`No vector collection for ${dataSource.embeddingModel}.`);
+  }
+
+  return collectionName(model.embeddingModel, model.dimensions);
+}
+
+/** The caller's filter, always within the data source. */
+function scopedFilter(
+  dataSource: DataSource,
+  filter: ChunkFilter,
+): Schemas["Filter"] {
+  const must: Schemas["Condition"][] = [
+    { key: "data_source_uid", match: { value: dataSource.uid } },
+  ];
+  if (filter.documentId !== undefined) {
+    must.push({ key: "document_id", match: { value: filter.documentId } });
+  }
+
+  return { must };
+}
+
+function storedPayload(payload: ChunkPayload): Record<string, unknown> {
+  return {
+    document_id: payload.documentId,
+    parents: payload.parents,
+    tags: payload.tags,
+    source_updated_at: payload.sourceUpdatedAt.getTime(),
+    chunk_index: payload.chunkIndex,
+    chunk_hash: payload.chunkHash,
+    text: payload.text,
+  };
+}
+
+function parseChunkPayload(payload: unknown): ChunkPayload {
+  if (typeof payload !== "object" || payload === null) {
+    throw new Error("Expected a chunk payload.");
+  }
+
+  const fields: Record<string, unknown> = { ...payload };
+  return {
+    documentId: parseText(fields.document_id),
+    parents: parseTextArray(fields.parents),
+    tags: parseTextArray(fields.tags),
+    sourceUpdatedAt: new Date(parseInteger(fields.source_updated_at)),
+    chunkIndex: parseInteger(fields.chunk_index),
+    chunkHash: parseText(fields.chunk_hash),
+    text: parseText(fields.text),
+  };
+}
+
+function parseVector(vector: unknown): number[] {
+  if (
+    !Array.isArray(vector) ||
+    !vector.every((value) => typeof value === "number")
+  ) {
+    throw new Error("Expected a single dense vector.");
+  }
+
+  return vector;
+}
