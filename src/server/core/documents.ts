@@ -216,7 +216,9 @@ function parseDocumentRevisionId(value: unknown): DocumentRevisionId {
   return id;
 }
 
-function parseDocumentRevision(row: Record<string, unknown>): DocumentRevision {
+export function parseDocumentRevision(
+  row: Record<string, unknown>,
+): DocumentRevision {
   return {
     id: parseDocumentRevisionId(row.id),
     dataSourceId: parseDataSourceId(row.data_source_id),

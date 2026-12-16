@@ -388,8 +388,28 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
 ## Browsing
 
-**Code:** a migration adding the indexes below, and `GET /api/browse`
-(planned).
+**Code:** `src/server/migrations/0003_browse_indexes.sql` (the indexes
+below), `src/server/core/browse.ts` (`listFolder`, `findDocuments`),
+`src/server/browse-request.ts`, `src/app/api/browse/route.ts`.
+
+```http
+GET /api/browse?dataSource=ops&folder=runbooks/          # one folder
+GET /api/browse?dataSource=ops&after=<last document id>  # next page
+GET /api/browse?dataSource=ops&title=falover&tags=runbook,incident&under=runbooks/
+Authorization: Bearer $DAPHNE_API_TOKEN
+```
+
+- **A folder listing** returns its subfolders (all of them) and one page of
+  its documents, sorted by path (default 50, at most 1,000), with
+  `nextAfter` for the next page. No `folder` means the data source's root.
+- **Finding** works across up to 100 data sources: `title` matches a
+  substring or a close spelling (trigram word similarity ≥ 0.5, set per
+  query; the default 0.6 missed "falover" for "failover"), best match first;
+  `tags` keeps documents with at least one of the tags; `under` keeps
+  documents at any depth below a folder.
+- Documents come back without hashes or storage fields: data source,
+  document id, revision id, title, type, tags, parents, update time, text
+  size and chunk count.
 
 Browsing finds documents without a question to embed: list a folder, find a
 document by its title, filter by tag. The web app uses it, and so will the

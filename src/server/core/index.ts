@@ -44,6 +44,13 @@ export {
   type ChunkPoint,
 } from "./vectors";
 export {
+  defaultBrowseLimit,
+  findDocuments,
+  listFolder,
+  maxBrowseLimit,
+  type FolderListing,
+} from "./browse";
+export {
   maxSearchTopK,
   searchDocuments,
   type SearchFilter,
