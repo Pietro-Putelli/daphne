@@ -4,7 +4,45 @@
 most relevant chunks, each with its document and that document's latest
 revision.
 
+**Code:** `src/server/core/search.ts` (`searchDocuments`),
+`src/server/search-request.ts` (validation shared by the CLI and the API),
+`src/server/run-search.ts`, `src/app/api/search/route.ts`.
+
+```sh
+bun run search "how do we fail over the database?" --data-source ops \
+  --under runbooks --tags incident --top-k 5
+```
+
+```http
+POST /api/search
+Authorization: Bearer $DAPHNE_API_TOKEN
+
+{ "query": "…", "dataSources": ["ops"], "topK": 16,
+  "filter": { "parents": { "in": ["runbooks/"] }, "tags": { "not": ["draft"] },
+              "sourceUpdatedAt": { "gte": "2026-01-01T00:00:00Z" } } }
+```
+
+Each hit: `score`, `dataSource`, `documentId`, `revisionId`, `title`,
+`parents`, `tags`, `sourceUpdatedAt`, `chunkIndex`, `text`. `topK` is 1 to
+1024 (default 16). Folder ids end in `/` (`--under runbooks` means
+`runbooks/`). An empty `in` list matches nothing.
+
+**Limits per request:** `dataSources` is required, 1 to 100 names
+(duplicates ignored); at most 100 values per `in`/`not` list; a query of at
+most 8,000 characters; a body of at most 64 KB. Times are ISO 8601 with a
+zone.
+
 ## Decisions
+
+- **The API requires a bearer token** (`DAPHNE_API_TOKEN`, at least 32
+  characters) and answers 503 when none is configured. There are no users or
+  permissions yet, so the token stands in for an access check: whoever has it
+  reads every data source. _Revisit:_ with users and data source views.
+- **A query is required.** Listing the newest documents without a question
+  is browsing's job.
+- **Results are flat chunks,** best first, not documents with nested chunks.
+- **Neighbouring chunks are not added yet:** nothing reads them before
+  answers exist.
 
 - **One query per data source,** results merged by score. Each data source
   has its own graph in Qdrant (see [storage](../storage.md)),

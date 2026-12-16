@@ -104,6 +104,27 @@ export async function findLatestRevision({
   return row ? parseDocumentRevision(row) : null;
 }
 
+/**
+ * The latest revision of each listed document, in one query. Documents with
+ * no latest revision (deleted, or never recorded) are simply absent.
+ */
+export async function findLatestRevisions(
+  documents: { dataSourceId: DataSourceId; documentId: string }[],
+): Promise<DocumentRevision[]> {
+  if (documents.length === 0) return [];
+  const rows = await getDb()`
+    SELECT d.* FROM documents d
+    JOIN unnest(
+      ${documents.map((document) => document.dataSourceId)}::bigint[],
+      ${documents.map((document) => document.documentId)}::text[]
+    ) AS wanted(data_source_id, document_id)
+      ON d.data_source_id = wanted.data_source_id
+     AND d.document_id = wanted.document_id
+    WHERE d.status = 'latest'
+  `;
+  return rows.map(parseDocumentRevision);
+}
+
 /** Every document's latest revision in the data source, by document id. */
 export async function listLatestRevisions(
   dataSourceId: DataSourceId,

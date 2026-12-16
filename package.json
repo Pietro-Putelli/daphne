@@ -15,6 +15,7 @@
     "db:migrate": "bun run src/server/migrate.ts",
     "qdrant:init": "bun run src/server/init-qdrant.ts",
     "ingest": "bun run src/server/run-ingest.ts",
+    "search": "bun run src/server/run-search.ts",
     "data-source": "bun run src/server/data-source-settings.ts",
     "chunks": "bun run dev/print-chunks.ts",
     "sections": "bun run dev/print-sections.ts",

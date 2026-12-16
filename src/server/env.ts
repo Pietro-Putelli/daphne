@@ -70,3 +70,18 @@ export function tikaUrl(value: string | undefined): string {
   // last path segment.
   return url.href.endsWith("/") ? url.href : `${url.href}/`;
 }
+
+/**
+ * The bearer token the HTTP API requires until users and permissions exist,
+ * or null when unset: the API then refuses every request. At least 32
+ * characters, so it can't be guessed.
+ */
+export function apiToken(value: string | undefined): string | null {
+  if (!value) return null;
+  if (value.length < 32 || /\s/.test(value)) {
+    throw new Error(
+      "DAPHNE_API_TOKEN must be at least 32 characters, no spaces.",
+    );
+  }
+  return value;
+}

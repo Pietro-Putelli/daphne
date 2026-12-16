@@ -13,6 +13,7 @@ export {
 export { defaultEmbeddingModel, EmbeddingError } from "./embedder";
 export {
   findLatestRevision,
+  findLatestRevisions,
   isValidDocumentId,
   listLatestRevisions,
   recordRevision,
@@ -39,8 +40,15 @@ export {
   writeChunkPoints,
   type ChunkFilter,
   type ChunkPayload,
+  type ChunkSearchFilter,
   type ChunkPoint,
 } from "./vectors";
+export {
+  maxSearchTopK,
+  searchDocuments,
+  type SearchFilter,
+  type SearchHit,
+} from "./search";
 export {
   deleteDocument,
   maxDocumentTextBytes,

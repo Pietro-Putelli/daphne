@@ -29,6 +29,17 @@ export type ChunkPoint = { vector: number[]; payload: ChunkPayload };
 export type ChunkFilter = { documentId?: string };
 
 /**
+ * Narrows a search within one data source. `in` keeps chunks with at least
+ * one of the values, `not` drops chunks with any of them. Time bounds are
+ * exact: `gt` excludes the bound, `gte` includes it.
+ */
+export type ChunkSearchFilter = {
+  parents?: { in?: string[]; not?: string[] };
+  tags?: { in?: string[]; not?: string[] };
+  sourceUpdatedAt?: { gt?: Date; gte?: Date; lt?: Date; lte?: Date };
+};
+
+/**
  * Creates each model's collection and its payload indexes, skipping what
  * already exists, so it is safe to run again (`bun run qdrant:init`).
  *
@@ -195,12 +206,32 @@ export async function searchChunkPoints({
 }: {
   dataSource: DataSource;
   vector: number[];
-  filter: ChunkFilter;
+  filter: ChunkSearchFilter;
   limit: number;
 }): Promise<{ score: number; payload: ChunkPayload }[]> {
+  const must = scopedConditions(dataSource, {});
+  const mustNot: Schemas["Condition"][] = [];
+  for (const key of ["parents", "tags"] as const) {
+    const values = filter[key];
+    if (values?.in) must.push({ key, match: { any: values.in } });
+    if (values?.not?.length) mustNot.push({ key, match: { any: values.not } });
+  }
+  const time = filter.sourceUpdatedAt;
+  if (time) {
+    must.push({
+      key: "source_updated_at",
+      range: {
+        gt: time.gt?.getTime(),
+        gte: time.gte?.getTime(),
+        lt: time.lt?.getTime(),
+        lte: time.lte?.getTime(),
+      },
+    });
+  }
+
   const { points } = await qdrant().query(collectionFor(dataSource), {
     query: vector,
-    filter: scopedFilter(dataSource, filter),
+    filter: { must, must_not: mustNot },
     limit,
     with_payload: true,
   });
@@ -252,14 +283,21 @@ function scopedFilter(
   dataSource: DataSource,
   filter: ChunkFilter,
 ): Schemas["Filter"] {
+  return { must: scopedConditions(dataSource, filter) };
+}
+
+/** The conditions of `scopedFilter`, the data source's always first. */
+function scopedConditions(
+  dataSource: DataSource,
+  filter: ChunkFilter,
+): Schemas["Condition"][] {
   const must: Schemas["Condition"][] = [
     { key: "data_source_uid", match: { value: dataSource.uid } },
   ];
   if (filter.documentId !== undefined) {
     must.push({ key: "document_id", match: { value: filter.documentId } });
   }
-
-  return { must };
+  return must;
 }
 
 function storedPayload(payload: ChunkPayload): Record<string, unknown> {
