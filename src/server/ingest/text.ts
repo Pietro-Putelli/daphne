@@ -32,6 +32,12 @@ export function parsePlainText({
   };
   return {
     kind: "parsed",
-    document: { title: fileName, tags: [], author: null, content },
+    document: {
+      mimeType: "text/plain",
+      title: fileName,
+      tags: [],
+      author: null,
+      content,
+    },
   };
 }

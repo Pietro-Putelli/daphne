@@ -5,6 +5,8 @@ import { parsePlainText } from "./text";
 
 /** What a file says about itself, before core adds its title section. */
 export type ParsedDocument = {
+  /** Which parser read the file: `text/markdown` or `text/plain`. */
+  mimeType: string;
   title: string;
   tags: string[];
   author: string | null;

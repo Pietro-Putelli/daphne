@@ -4,15 +4,16 @@ CREATE TABLE data_sources (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   -- The bucket's top-level folder name, so it cannot contain "/".
   name            text NOT NULL UNIQUE CHECK (name ~ '^[^/]+$'),
-  -- Random and never reused: the key for this data source in Qdrant and
-  -- Elasticsearch, so renaming the data source never touches those stores.
+  -- Random and never reused: the key for this data source in Qdrant, so
+  -- renaming the data source never touches its points.
   uid             text NOT NULL UNIQUE,
   embedding_model text NOT NULL,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 
 -- One row per revision of a document, so its history stays as it was: a row
--- is never updated except to change its status from latest to superseded.
+-- is never updated except to change its status from latest to superseded (a
+-- newer revision replaced it) or to deleted (the file left the source).
 CREATE TABLE documents (
   id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   data_source_id    bigint NOT NULL REFERENCES data_sources (id),
@@ -36,7 +37,7 @@ CREATE TABLE documents (
   text_size         integer NOT NULL CHECK (text_size >= 0),
   -- Number of chunks, and so of Qdrant points, written for this revision.
   chunk_count       integer NOT NULL CHECK (chunk_count >= 0),
-  status            text NOT NULL CHECK (status IN ('latest', 'superseded')),
+  status            text NOT NULL CHECK (status IN ('latest', 'superseded', 'deleted')),
   created_at        timestamptz NOT NULL DEFAULT now()
 );
 

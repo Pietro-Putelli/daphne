@@ -11,15 +11,16 @@ import {
 
 // Each row of the `documents` table is one revision of a document. A document
 // is identified by (dataSourceId, documentId) and has at most one `latest`
-// revision; older ones are `superseded` and never change again, because
-// citations point at a revision's id.
+// revision; older ones are `superseded`, and the last one of a document that
+// left the source is `deleted`. Neither changes again, because citations
+// point at a revision's id.
 
 /** The `documents.id` of one revision: what a citation stores. */
 export type DocumentRevisionId = number & {
   readonly __brand: "DocumentRevisionId";
 };
 
-export type DocumentRevisionStatus = "latest" | "superseded";
+export type DocumentRevisionStatus = "latest" | "superseded" | "deleted";
 
 export type DocumentRevision = {
   id: DocumentRevisionId;
@@ -28,7 +29,7 @@ export type DocumentRevision = {
   documentId: string;
   title: string;
   mimeType: string;
-  /** `[documentId, nearest folder, ..., data source name]`. */
+  /** `[documentId, nearest folder, ..., data source name]`: see `documentParents`. */
   parents: string[];
   tags: string[];
   sourceUpdatedAt: Date;
@@ -115,6 +116,73 @@ export async function listLatestRevisions(
   return rows.map(parseDocumentRevision);
 }
 
+/**
+ * Marks the document's latest revision `deleted`, keeping the row so
+ * citations of it still resolve. Returns null when the document has no latest
+ * revision, which makes a repeated delete a no-op.
+ *
+ * Call it only after the document's chunks are gone from Qdrant, so Postgres
+ * never forgets a document whose chunks search can still return.
+ */
+export async function markDeleted({
+  dataSourceId,
+  documentId,
+}: {
+  dataSourceId: DataSourceId;
+  documentId: string;
+}): Promise<DocumentRevision | null> {
+  const [row] = await getDb()`
+    UPDATE documents SET status = 'deleted'
+    WHERE data_source_id = ${dataSourceId}
+      AND document_id = ${documentId}
+      AND status = 'latest'
+    RETURNING *
+  `;
+  return row ? parseDocumentRevision(row) : null;
+}
+
+/**
+ * Whether `documentId` is a path Daphne accepts: non-empty segments joined by
+ * single "/", no leading or trailing "/", and no "." or ".." segment.
+ */
+export function isValidDocumentId(documentId: string): boolean {
+  return documentId
+    .split("/")
+    .every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/**
+ * The `parents` of a document: itself, each folder above it from the nearest
+ * up, then the data source's name.
+ *
+ * Folder ids are full paths ending in "/", e.g. `runbooks/oncall/pager.md` in
+ * data source `ops` gives
+ * `["runbooks/oncall/pager.md", "runbooks/oncall/", "runbooks/", "ops"]`.
+ * Full paths keep two folders named `oncall` apart. The trailing "/" keeps a
+ * folder id from equalling a document id (valid ids never end in "/") or a
+ * data source name (names never contain "/"), so a `parents` filter on a
+ * folder can't match anything else. Browsing and search filters rely on
+ * exactly this shape; change it only together with every stored document.
+ */
+export function documentParents({
+  dataSourceName,
+  documentId,
+}: {
+  dataSourceName: string;
+  documentId: string;
+}): string[] {
+  if (!isValidDocumentId(documentId)) {
+    throw new Error(`Invalid document id ${JSON.stringify(documentId)}.`);
+  }
+
+  const segments = documentId.split("/");
+  const folders = [];
+  for (let depth = segments.length - 1; depth > 0; depth--) {
+    folders.push(`${segments.slice(0, depth).join("/")}/`);
+  }
+  return [documentId, ...folders, dataSourceName];
+}
+
 function isDocumentRevisionId(value: number): value is DocumentRevisionId {
   return isRowId(value);
 }
@@ -148,6 +216,8 @@ function parseDocumentRevision(row: Record<string, unknown>): DocumentRevision {
 }
 
 function parseStatus(value: unknown): DocumentRevisionStatus {
-  if (value === "latest" || value === "superseded") return value;
+  if (value === "latest" || value === "superseded" || value === "deleted") {
+    return value;
+  }
   throw new Error(`Unknown document revision status ${String(value)}.`);
 }

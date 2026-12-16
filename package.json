@@ -16,6 +16,7 @@
     "qdrant:init": "bun run src/server/init-qdrant.ts",
     "chunks": "bun run dev/print-chunks.ts",
     "sections": "bun run dev/print-sections.ts",
+    "document": "bun run dev/document.ts",
     "storage:seed": "bun run dev/seed-storage.ts"
   },
   "dependencies": {

@@ -40,3 +40,11 @@ export function qdrantUrl(value: string | undefined): string {
 export function qdrantApiKey(value: string | undefined): string | undefined {
   return value || undefined;
 }
+
+/** Read only where a request is sent, so the key never reaches other code. */
+export function openAiApiKey(value: string | undefined): string {
+  if (!value || /\s/.test(value)) {
+    throw new Error("OPENAI_API_KEY must be an OpenAI API key.");
+  }
+  return value;
+}

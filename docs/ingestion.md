@@ -21,10 +21,15 @@ S3 object
 | File → section tree         | `src/server/ingest/`                         |
 | Section tree, title section | `src/server/core/sections.ts`                |
 | Tokenizer, splitter         | `src/server/core/tokens.ts`, `splitter.ts`   |
+| Embedding                   | `src/server/core/embedder.ts`                |
+| Upsert and delete           | `src/server/core/writes.ts`                  |
 | Tests                       | `tests/server/ingest/`, `tests/server/core/` |
 
 Debug commands: `bun run sections <path>` prints section trees;
-`bun run chunks <path> [--max-chunk-size N]` prints chunks.
+`bun run chunks <path> [--max-chunk-size N]` prints chunks;
+`bun run document upsert <data source> <file> [--document-id <path>]` and
+`bun run document delete <data source> <document id>` write or delete one
+document without the bucket (needs `OPENAI_API_KEY`).
 
 ## Source files
 
@@ -253,8 +258,11 @@ the chunk's position in its document (0, 1, 2…), not a byte offset.
 ### Batches with retry
 
 Chunks are embedded in batches of 128 (128 × 512 tokens is far under the
-API's per-request limit), with retry and backoff on rate limits and server
-errors.
+API's per-request limit), one batch at a time. Rate limits, server errors and
+timeouts are retried up to six attempts, waiting 0.5 s, then doubling, or as
+long as the response's `retry-after` asks; an exhausted quota and other
+errors fail at once. Errors name the status and OpenAI's error code, never
+the key or the text.
 
 ### Embedding cache
 

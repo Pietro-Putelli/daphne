@@ -46,9 +46,10 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 
 ### One row per revision
 
-- **Chose:** every revision of a document is a row with status `latest` or
-  `superseded`. Recording a revision supersedes the old row and inserts the
-  new one in one transaction. A partial unique index allows only one
+- **Chose:** every revision of a document is a row with status `latest`,
+  `superseded` or `deleted`. Recording a revision supersedes the old row and
+  inserts the new one in one transaction. Deleting a document marks its
+  latest row `deleted`; uploading the file again starts a new `latest` row. A partial unique index allows only one
   `latest` row per document.
 - **Why:** the document's history stays: an answer records which revision
   was current when it cited it (next to its copy of the text), and ingest
@@ -284,7 +285,12 @@ appear. The settings cost nothing now and are right as data grows.
 
 ### Why `parents` is in Qdrant
 
-`parents` is `[document_id, nearest folder, …, data source name]`. Searching
+`parents` is `[document_id, nearest folder, …, data source name]`, built
+from the path by `documentParents` (`src/server/core/documents.ts`). Folder
+ids are full paths ending in `/`: `runbooks/oncall/pager.md` in data source
+`ops` gives `[runbooks/oncall/pager.md, runbooks/oncall/, runbooks/, ops]`.
+Full paths keep two folders named `oncall` apart, and the trailing `/` keeps
+a folder id from equalling a document id or a data source name. Searching
 within a folder ("only under `runbooks/`") must filter **inside** the
 Qdrant query: taking the top 10 of the whole data source and then dropping
 other folders can leave one result, or none.
@@ -320,6 +326,23 @@ other folders can leave one result, or none.
   new chunks from old (`content_hash ≠ new`, or `chunk_index ≥ new count`).
   More code for a gap of seconds.
 - **Writes wait** until Qdrant has applied them (`wait: true`).
+- **Code:** `upsertDocument` and `deleteDocument` in
+  `src/server/core/writes.ts`. Same text and metadata: nothing is written.
+  Same text, other tags, folders or update time: the payload is updated in
+  place, without re-embedding. Both shortcuts first check that Qdrant holds
+  exactly the chunks the text splits into: a write or delete that crashed
+  after touching Qdrant can leave other chunks, or none, behind a row whose
+  hashes still match, and the full write repairs it.
+
+### Deleting a document
+
+- **Chose:** delete the document's points, then mark its latest row
+  `deleted`. The points are deleted even when Postgres has no latest row,
+  which also clears points a crashed write left behind.
+- **Why in v1:** a file removed from the bucket must stop answering
+  questions; answers already keep a copy of what they cited.
+- **Rejected:** _deleting the row:_ citations point at revision ids, so the
+  row stays.
 
 ### Safe access
 

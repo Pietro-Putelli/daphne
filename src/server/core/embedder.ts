@@ -1,0 +1,240 @@
+import { openAiApiKey } from "../env";
+
+/**
+ * The embedding models Daphne embeds with, and the vector size it asks each
+ * for. Qdrant has one collection per entry (`vectors.ts`): changing a size
+ * means a new collection and re-embedding every document.
+ */
+export const embeddingModels: readonly {
+  embeddingModel: string;
+  dimensions: number;
+}[] = [{ embeddingModel: "text-embedding-3-large", dimensions: 1536 }];
+
+/** The vector size Daphne uses for `embeddingModel`. */
+export function embeddingDimensions(embeddingModel: string): number {
+  const model = embeddingModels.find(
+    (candidate) => candidate.embeddingModel === embeddingModel,
+  );
+
+  if (!model) {
+    throw new Error(`Unknown embedding model ${embeddingModel}.`);
+  }
+  return model.dimensions;
+}
+
+/**
+ * Texts per request. 128 chunks of at most 512 tokens stay far below the
+ * API's per-request token limit.
+ */
+const batchSize = 128;
+
+/** Attempts per request before giving up, the first one included. */
+const maxAttempts = 6;
+
+const requestTimeoutMs = 60_000;
+
+/**
+ * Embeds `texts` with `embeddingModel`, returning one vector per text in the
+ * same order. Batches are sent one after another, so a large document waits
+ * on rate limits instead of making them worse.
+ *
+ * Rate limits, server errors and timeouts are retried with a growing wait;
+ * any other error fails at once. Errors name the HTTP status and OpenAI's
+ * error code only: never the key, and never the texts, which are source text.
+ */
+export async function embedTexts({
+  embeddingModel,
+  texts,
+}: {
+  embeddingModel: string;
+  texts: string[];
+}): Promise<number[][]> {
+  const dimensions = embeddingDimensions(embeddingModel);
+  const vectors: number[][] = [];
+
+  for (let start = 0; start < texts.length; start += batchSize) {
+    const batch = texts.slice(start, start + batchSize);
+    vectors.push(
+      ...(await embedBatchWithRetry({
+        embeddingModel,
+        dimensions,
+        texts: batch,
+      })),
+    );
+  }
+
+  return vectors;
+}
+
+type Attempt =
+  | { kind: "embedded"; vectors: number[][] }
+  | { kind: "retry"; reason: string; waitAtLeastMs: number }
+  | { kind: "failed"; reason: string };
+
+async function embedBatchWithRetry(request: EmbeddingRequest) {
+  for (let attempt = 1; ; attempt++) {
+    const outcome = await embedBatch(request);
+
+    if (outcome.kind === "embedded") {
+      return outcome.vectors;
+    }
+
+    if (outcome.kind === "failed" || attempt === maxAttempts) {
+      throw new Error(
+        `Embedding failed after ${attempt} attempt(s): ${outcome.reason}.`,
+      );
+    }
+
+    // 0.5 s, 1 s, 2 s, ...: about 15 s over all attempts, unless OpenAI asks
+    // for longer (a rate limit says when it resets), capped at a minute.
+    const waitMs = Math.min(
+      Math.max(500 * 2 ** (attempt - 1), outcome.waitAtLeastMs),
+      60_000,
+    );
+    console.warn(
+      `Embedding attempt ${attempt} failed (${outcome.reason}); retrying in ${waitMs} ms.`,
+    );
+    await Bun.sleep(waitMs);
+  }
+}
+
+type EmbeddingRequest = {
+  embeddingModel: string;
+  dimensions: number;
+  texts: string[];
+};
+
+async function embedBatch({
+  embeddingModel,
+  dimensions,
+  texts,
+}: EmbeddingRequest): Promise<Attempt> {
+  // Read outside the `try` below, so a missing key fails at once instead of
+  // being retried as a network error.
+  const apiKey = openAiApiKey(process.env.OPENAI_API_KEY);
+  let response: Response;
+  try {
+    response = await fetch("https://api.openai.com/v1/embeddings", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: embeddingModel,
+        input: texts,
+        dimensions,
+        encoding_format: "float",
+      }),
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
+  } catch (error) {
+    // A timeout or a network failure: the request may not have arrived.
+    const name = error instanceof Error ? error.name : "unknown error";
+    return { kind: "retry", reason: name, waitAtLeastMs: 0 };
+  }
+
+  if (!response.ok) {
+    const code = await errorCode(response);
+    const reason = `HTTP ${response.status}${code ? ` ${code}` : ""}`;
+    // An exhausted quota also answers 429, but waiting doesn't refill it.
+    const retryable =
+      (response.status === 429 && code !== "insufficient_quota") ||
+      response.status >= 500;
+    return retryable
+      ? { kind: "retry", reason, waitAtLeastMs: retryAfterMs(response) }
+      : { kind: "failed", reason };
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    // The timeout also covers reading the body, which can be cut short.
+    const name = error instanceof Error ? error.name : "unknown error";
+    return {
+      kind: "retry",
+      reason: `reading the response: ${name}`,
+      waitAtLeastMs: 0,
+    };
+  }
+  return {
+    kind: "embedded",
+    vectors: parseEmbeddings(body, texts.length, dimensions),
+  };
+}
+
+/** OpenAI's error code, e.g. `rate_limit_exceeded`; never its message. */
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null || !("error" in body)) {
+      return null;
+    }
+    const { error } = body;
+    if (typeof error !== "object" || error === null) {
+      return null;
+    }
+
+    const code = "code" in error ? error.code : null;
+    const type = "type" in error ? error.type : null;
+    if (typeof code === "string") {
+      return code;
+    }
+
+    return typeof type === "string" ? type : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How long the response asks to wait, from `retry-after-ms` or `retry-after`. */
+function retryAfterMs(response: Response): number {
+  const milliseconds = Number(response.headers.get("retry-after-ms"));
+  if (Number.isFinite(milliseconds) && milliseconds > 0) return milliseconds;
+  const seconds = Number(response.headers.get("retry-after"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+}
+
+/**
+ * Reads the response's vectors in input order. OpenAI tags each with the
+ * index of its input; a missing, repeated or wrongly sized vector would store
+ * a chunk under another chunk's meaning, so it fails the whole batch.
+ */
+function parseEmbeddings(
+  body: unknown,
+  count: number,
+  dimensions: number,
+): number[][] {
+  const data =
+    typeof body === "object" && body !== null && "data" in body
+      ? body.data
+      : null;
+  if (!Array.isArray(data) || data.length !== count) {
+    throw new Error(`Expected ${count} embeddings in the response.`);
+  }
+
+  const vectors: (number[] | undefined)[] = new Array(count);
+  for (const item of data) {
+    const index: unknown = item?.index;
+    const embedding: unknown = item?.embedding;
+    if (
+      typeof index !== "number" ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= count ||
+      vectors[index] !== undefined ||
+      !Array.isArray(embedding) ||
+      embedding.length !== dimensions ||
+      !embedding.every((value) => typeof value === "number")
+    ) {
+      throw new Error("Unexpected embedding in the response.");
+    }
+    vectors[index] = embedding;
+  }
+
+  return vectors.map((vector) => {
+    if (!vector) throw new Error("Missing embedding in the response.");
+    return vector;
+  });
+}

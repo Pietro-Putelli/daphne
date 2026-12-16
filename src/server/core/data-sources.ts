@@ -8,7 +8,7 @@ export type DataSource = {
   id: DataSourceId;
   /** The data source's top-level folder in the source bucket. */
   name: string;
-  /** Random and never reused: the data source's key in Qdrant and Elasticsearch. */
+  /** Random and never reused: the data source's key in Qdrant. */
   uid: string;
   embeddingModel: string;
   createdAt: Date;

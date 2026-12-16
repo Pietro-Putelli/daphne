@@ -77,6 +77,7 @@ export function parseMarkdown({
   return {
     kind: "parsed",
     document: {
+      mimeType: "text/markdown",
       title,
       tags: frontMatter.tags,
       author: frontMatter.author,

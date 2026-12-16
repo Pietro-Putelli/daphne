@@ -1,6 +1,7 @@
 import { QdrantClient, type Schemas } from "@qdrant/js-client-rest";
 import { qdrantApiKey, qdrantUrl } from "../env";
 import type { DataSource } from "./data-sources";
+import { embeddingDimensions, embeddingModels } from "./embedder";
 import { parseInteger, parseText, parseTextArray } from "./rows";
 
 // Daphne's only access to Qdrant: no other file imports the client.
@@ -10,11 +11,6 @@ import { parseInteger, parseText, parseTextArray } from "./rows";
 // takes the data source it acts on and adds that field itself: to the filter
 // of every read, update and delete, and to the payload of every write. A
 // caller cannot reach another data source's chunks, or forget the filter.
-
-/** The embedding models Daphne stores vectors for, and their vector size. */
-const vectorModels = [
-  { embeddingModel: "text-embedding-3-large", dimensions: 1536 },
-];
 
 /** What a chunk point stores besides its vector and its data source. */
 export type ChunkPayload = {
@@ -48,7 +44,7 @@ export async function createChunkCollections(): Promise<
   const client = qdrant();
   const results = [];
 
-  for (const { embeddingModel, dimensions } of vectorModels) {
+  for (const { embeddingModel, dimensions } of embeddingModels) {
     const collection = collectionName(embeddingModel, dimensions);
     const { exists } = await client.collectionExists(collection);
 
@@ -245,14 +241,10 @@ function collectionName(embeddingModel: string, dimensions: number): string {
 
 /** A data source's collection, from the model its vectors come from. */
 function collectionFor(dataSource: DataSource): string {
-  const model = vectorModels.find(
-    (candidate) => candidate.embeddingModel === dataSource.embeddingModel,
+  return collectionName(
+    dataSource.embeddingModel,
+    embeddingDimensions(dataSource.embeddingModel),
   );
-  if (!model) {
-    throw new Error(`No vector collection for ${dataSource.embeddingModel}.`);
-  }
-
-  return collectionName(model.embeddingModel, model.dimensions);
 }
 
 /** The caller's filter, always within the data source. */
