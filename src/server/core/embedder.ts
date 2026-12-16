@@ -19,7 +19,7 @@ export class EmbeddingError extends Error {
 }
 
 /** The model new data sources embed with. */
-export const defaultEmbeddingModel = "text-embedding-3-large";
+export const defaultEmbeddingModel = embeddingModels[0].embeddingModel;
 
 /** The vector size Daphne uses for `embeddingModel`. */
 export function embeddingDimensions(embeddingModel: string): number {

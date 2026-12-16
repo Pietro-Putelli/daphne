@@ -90,12 +90,14 @@ export async function searchDocuments({
   );
   const candidates = perDataSource.flat().sort((a, b) => b.score - a.score);
 
-  const revisions = await findLatestRevisions(
-    candidates.map(({ dataSource, payload }) => ({
-      dataSourceId: dataSource.id,
-      documentId: payload.documentId,
-    })),
+  // One lookup per document, however many of its chunks were hits.
+  const documents = new Map(
+    candidates.map(({ dataSource, payload }) => [
+      revisionKey(dataSource.id, payload.documentId),
+      { dataSourceId: dataSource.id, documentId: payload.documentId },
+    ]),
   );
+  const revisions = await findLatestRevisions([...documents.values()]);
   const revisionByKey = new Map(
     revisions.map((revision) => [
       revisionKey(revision.dataSourceId, revision.documentId),

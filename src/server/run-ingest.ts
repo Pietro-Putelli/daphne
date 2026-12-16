@@ -8,7 +8,12 @@
 import { parseArgs } from "node:util";
 import { getDb } from "./db";
 import { ingestConcurrency, tikaUrl } from "./env";
-import { runIngest, type IngestReport } from "./ingest";
+import {
+  formatIngestCounts,
+  formatIngestEvent,
+  runIngest,
+  type IngestReport,
+} from "./ingest";
 
 const watchIntervalMs = 60_000;
 
@@ -29,7 +34,7 @@ try {
     // reported, and the next one tries again.
     for (;;) {
       try {
-        console.log(summary(await ingestOnce()));
+        console.log(formatIngestCounts(await ingestOnce()));
       } catch (error) {
         console.error(
           `Run failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -39,7 +44,7 @@ try {
     }
   }
   const report = await ingestOnce();
-  console.log(summary(report));
+  console.log(formatIngestCounts(report));
   if (report.counts.failed > 0) process.exitCode = 1;
 } finally {
   await getDb().close();
@@ -49,13 +54,6 @@ function ingestOnce(): Promise<IngestReport> {
   return runIngest({
     dataSourceName: values["data-source"],
     concurrency,
-    onEvent: ({ outcome, key, detail }) =>
-      console.log(`${outcome}: ${key}${detail ? ` (${detail})` : ""}`),
+    onEvent: (event) => console.log(formatIngestEvent(event)),
   });
-}
-
-function summary({ counts }: IngestReport): string {
-  return Object.entries(counts)
-    .map(([outcome, count]) => `${count} ${outcome}`)
-    .join(", ");
 }

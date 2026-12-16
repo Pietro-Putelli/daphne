@@ -76,6 +76,25 @@ export async function updateDataSourceSettings({
   return row ? parseDataSource(row) : null;
 }
 
+/**
+ * The named data sources, in one query, and the names no data source has.
+ * Callers answer "unknown data source" for any missing name rather than
+ * acting on the rest.
+ */
+export async function findDataSources(
+  names: string[],
+): Promise<{ dataSources: DataSource[]; missing: string[] }> {
+  const rows = await getDb()`
+    SELECT * FROM data_sources WHERE name = ANY(${names}::text[]) ORDER BY name
+  `;
+  const dataSources: DataSource[] = rows.map(parseDataSource);
+  const found = new Set(dataSources.map((dataSource) => dataSource.name));
+  return {
+    dataSources,
+    missing: names.filter((name) => !found.has(name)),
+  };
+}
+
 /** Every data source, by name. */
 export async function listDataSources(): Promise<DataSource[]> {
   const rows = await getDb()`SELECT * FROM data_sources ORDER BY name`;

@@ -1,4 +1,4 @@
-import { refuseWithoutToken } from "@/server/api-access";
+import { apiError, noStore, refuseWithoutToken } from "@/server/api-access";
 import { parseSearchRequest, runSearch } from "@/server/search-request";
 
 export const dynamic = "force-dynamic";
@@ -13,57 +13,42 @@ const maxBodyBytes = 64 * 1024;
 export async function POST(request: Request) {
   const refused = refuseWithoutToken(request);
   if (refused) return refused;
-  const headers = { "Cache-Control": "no-store" };
 
   // Refused before reading when the client says it's too big, and after
   // reading when it didn't say (a chunked body).
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > maxBodyBytes) {
-    return Response.json(
-      { error: "The body is too large." },
-      { status: 413, headers },
-    );
-  }
+  if (declared > maxBodyBytes) return apiError(413, "The body is too large.");
   const text = await request.text();
   if (Buffer.byteLength(text) > maxBodyBytes) {
-    return Response.json(
-      { error: "The body is too large." },
-      { status: 413, headers },
-    );
+    return apiError(413, "The body is too large.");
   }
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return Response.json(
-      { error: "The body must be JSON." },
-      { status: 400, headers },
-    );
+    return apiError(400, "The body must be JSON.");
   }
   const parsed = parseSearchRequest(body);
   if ("invalid" in parsed) {
-    return Response.json({ error: parsed.invalid }, { status: 400, headers });
+    return apiError(400, parsed.invalid);
   }
 
   try {
     const outcome = await runSearch(parsed);
     switch (outcome.kind) {
       case "found":
-        return Response.json({ hits: outcome.hits }, { headers });
+        return Response.json({ hits: outcome.hits }, { headers: noStore });
       case "invalid":
-        return Response.json(
-          { error: outcome.reason },
-          { status: 400, headers },
-        );
+        return apiError(400, outcome.reason);
       case "unknown-data-sources":
-        return Response.json(
-          { error: `Unknown data sources: ${outcome.names.join(", ")}` },
-          { status: 404, headers },
+        return apiError(
+          404,
+          `Unknown data sources: ${outcome.names.join(", ")}`,
         );
     }
   } catch (error) {
     // The error stays in the server log: it can name internal hosts.
     console.error("Search failed:", error);
-    return Response.json({ error: "Search failed." }, { status: 500, headers });
+    return apiError(500, "Search failed.");
   }
 }

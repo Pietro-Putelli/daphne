@@ -44,12 +44,12 @@ export async function reconcile({
 }): Promise<ReconcileReport[]> {
   const reports: ReconcileReport[] = [];
   for (const dataSource of await dataSourcesIn(dataSourceName)) {
-    const counts = await countChunksByDocument(dataSource);
+    const [counts, revisions] = await Promise.all([
+      countChunksByDocument(dataSource),
+      listLatestRevisions(dataSource.id),
+    ]);
     const latest = new Map(
-      (await listLatestRevisions(dataSource.id)).map((revision) => [
-        revision.documentId,
-        revision,
-      ]),
+      revisions.map((revision) => [revision.documentId, revision]),
     );
     const report: ReconcileReport = {
       dataSource: dataSource.name,
@@ -104,8 +104,10 @@ export async function collectStats({
 }: { dataSourceName?: string } = {}): Promise<DataSourceStats[]> {
   const stats: DataSourceStats[] = [];
   for (const dataSource of await dataSourcesIn(dataSourceName)) {
-    const revisions = await listLatestRevisions(dataSource.id);
-    const counts = await countChunksByDocument(dataSource);
+    const [revisions, counts] = await Promise.all([
+      listLatestRevisions(dataSource.id),
+      countChunksByDocument(dataSource),
+    ]);
     const expected = new Map(
       revisions.map((r) => [r.documentId, r.chunkCount]),
     );

@@ -18,12 +18,13 @@ import {
   findDataSource,
   upsertDocument,
   type DataSource,
+  defaultEmbeddingModel,
 } from "@/server/core";
 import { getDb } from "@/server/db";
 import { parseDocument } from "@/server/ingest";
 
 // The model new data sources embed with.
-const embeddingModel = "text-embedding-3-large";
+const embeddingModel = defaultEmbeddingModel;
 
 const usage =
   "Usage: bun run document upsert <data source> <file> [--document-id <path>]\n" +

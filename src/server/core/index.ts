@@ -5,6 +5,7 @@
 export {
   createDataSource,
   findDataSource,
+  findDataSources,
   listDataSources,
   updateDataSourceSettings,
   type DataSource,
@@ -13,7 +14,6 @@ export {
 export { defaultEmbeddingModel, EmbeddingError } from "./embedder";
 export {
   findLatestRevision,
-  findLatestRevisions,
   isValidDocumentId,
   listLatestRevisions,
   recordRevision,
@@ -41,7 +41,6 @@ export {
   writeChunkPoints,
   type ChunkFilter,
   type ChunkPayload,
-  type ChunkSearchFilter,
   type ChunkPoint,
 } from "./vectors";
 export {
@@ -49,7 +48,6 @@ export {
   findDocuments,
   listFolder,
   maxBrowseLimit,
-  type FolderListing,
 } from "./browse";
 export {
   maxSearchTopK,

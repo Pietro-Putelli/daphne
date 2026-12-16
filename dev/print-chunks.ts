@@ -12,11 +12,12 @@ import {
   splitDocument,
   tokenizerFor,
   type Tokenizer,
+  defaultEmbeddingModel,
 } from "@/server/core";
 import { parseDocument } from "@/server/ingest";
 
 // The model data sources embed with; it decides the tokenizer.
-const embeddingModel = "text-embedding-3-large";
+const embeddingModel = defaultEmbeddingModel;
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),

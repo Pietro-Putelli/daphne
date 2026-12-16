@@ -62,6 +62,22 @@ export type IngestReport = {
   events: IngestEvent[];
 };
 
+/** One line for an event: `updated: ops/a.md (3 chunk(s), …)`. */
+export function formatIngestEvent({
+  outcome,
+  key,
+  detail,
+}: IngestEvent): string {
+  return `${outcome}: ${key}${detail ? ` (${detail})` : ""}`;
+}
+
+/** The report's counts on one line: `2 created, 0 updated, …`. */
+export function formatIngestCounts({ counts }: IngestReport): string {
+  return Object.entries(counts)
+    .map(([outcome, count]) => `${count} ${outcome}`)
+    .join(", ");
+}
+
 /** Attempts per file, the first included, before it is reported failed. */
 const attemptsPerFile = 3;
 
@@ -121,6 +137,8 @@ export async function runIngest({
     );
   }
   const report: IngestReport = {
+    // Every outcome starts at 0; `satisfies` fails the build if one is
+    // missing.
     counts: {
       created: 0,
       updated: 0,
@@ -131,7 +149,7 @@ export async function runIngest({
       "not-parsed": 0,
       "too-large": 0,
       failed: 0,
-    },
+    } satisfies Record<IngestOutcome, number>,
     events: [],
   };
   const record = (event: IngestEvent, { quiet = false } = {}) => {

@@ -1,9 +1,8 @@
 import {
-  findDataSource,
+  findDataSources,
   maxSearchTopK,
   tokenizerFor,
   searchDocuments,
-  type DataSource,
   type SearchFilter,
   type SearchHit,
 } from "./core";
@@ -82,22 +81,10 @@ export async function runSearch(
     };
   }
 
-  const found = await Promise.all(
-    names.map(async (name) => ({
-      name,
-      dataSource: await findDataSource(name),
-    })),
-  );
-  const missing = found.filter((entry) => !entry.dataSource);
+  const { dataSources, missing } = await findDataSources(names);
   if (missing.length > 0) {
-    return {
-      kind: "unknown-data-sources",
-      names: missing.map((entry) => entry.name),
-    };
+    return { kind: "unknown-data-sources", names: missing };
   }
-  const dataSources: DataSource[] = found.flatMap((entry) =>
-    entry.dataSource ? [entry.dataSource] : [],
-  );
   // Characters don't bound tokens (an emoji can take several): count them
   // with each model's own tokenizer, so a long query is the caller's error,
   // not a failed embedding call.

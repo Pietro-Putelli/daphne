@@ -1,6 +1,6 @@
 import {
   defaultBrowseLimit,
-  findDataSource,
+  findDataSources,
   findDocuments,
   listFolder,
   maxBrowseLimit,
@@ -125,19 +125,10 @@ export async function runBrowse(
     return { kind: "invalid", reason: "listing a folder takes one dataSource" };
   }
 
-  const found = await Promise.all(
-    names.map(async (name) => ({
-      name,
-      dataSource: await findDataSource(name),
-    })),
-  );
-  const missing = found.filter((entry) => !entry.dataSource);
+  const { dataSources, missing } = await findDataSources(names);
   if (missing.length > 0) {
-    return { kind: "unknown-data-sources", names: missing.map((e) => e.name) };
+    return { kind: "unknown-data-sources", names: missing };
   }
-  const dataSources: DataSource[] = found.flatMap((entry) =>
-    entry.dataSource ? [entry.dataSource] : [],
-  );
   const view = viewFor(dataSources);
 
   if (finding) {

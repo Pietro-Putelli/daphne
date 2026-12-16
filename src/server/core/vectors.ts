@@ -150,27 +150,17 @@ export async function* readChunkPoints({
   filter: ChunkFilter;
   withVectors: boolean;
 }): AsyncGenerator<{ payload: ChunkPayload; vector: number[] | null }> {
-  const collection = collectionFor(dataSource);
-  let offset: Schemas["ExtendedPointId"] | null = null;
-
-  do {
-    const page = await qdrant().scroll(collection, {
-      filter: scopedFilter(dataSource, filter),
-      limit: 1024,
-      offset: offset ?? undefined,
-      with_payload: true,
-      with_vector: withVectors,
-    });
-    for (const point of page.points) {
-      yield {
-        payload: parseChunkPayload(point.payload),
-        vector: withVectors ? parseVector(point.vector) : null,
-      };
-    }
-    // The next page's first point id, or nothing after the last page.
-    const next = page.next_page_offset;
-    offset = typeof next === "string" || typeof next === "number" ? next : null;
-  } while (offset !== null);
+  for await (const point of scrollPoints({
+    dataSource,
+    filter,
+    withPayload: true,
+    withVector: withVectors,
+  })) {
+    yield {
+      payload: parseChunkPayload(point.payload),
+      vector: withVectors ? parseVector(point.vector) : null,
+    };
+  }
 }
 
 /**
@@ -180,27 +170,47 @@ export async function* readChunkPoints({
 export async function countChunksByDocument(
   dataSource: DataSource,
 ): Promise<Map<string, number>> {
-  const collection = collectionFor(dataSource);
   const counts = new Map<string, number>();
+  for await (const point of scrollPoints({
+    dataSource,
+    filter: {},
+    withPayload: ["document_id"],
+    withVector: false,
+  })) {
+    const documentId = parseText(point.payload?.document_id);
+    counts.set(documentId, (counts.get(documentId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Every matching point of the data source, 1,024 per request. */
+async function* scrollPoints({
+  dataSource,
+  filter,
+  withPayload,
+  withVector,
+}: {
+  dataSource: DataSource;
+  filter: ChunkFilter;
+  withPayload: true | string[];
+  withVector: boolean;
+}): AsyncGenerator<Schemas["Record"]> {
+  const collection = collectionFor(dataSource);
   let offset: Schemas["ExtendedPointId"] | null = null;
 
   do {
     const page = await qdrant().scroll(collection, {
-      filter: scopedFilter(dataSource, {}),
+      filter: scopedFilter(dataSource, filter),
       limit: 1024,
       offset: offset ?? undefined,
-      with_payload: ["document_id"],
-      with_vector: false,
+      with_payload: withPayload,
+      with_vector: withVector,
     });
-    for (const point of page.points) {
-      const documentId = parseText(point.payload?.document_id);
-      counts.set(documentId, (counts.get(documentId) ?? 0) + 1);
-    }
+    yield* page.points;
+    // The next page's first point id, or nothing after the last page.
     const next = page.next_page_offset;
     offset = typeof next === "string" || typeof next === "number" ? next : null;
   } while (offset !== null);
-
-  return counts;
 }
 
 /** Changes document metadata on every matching chunk, without re-embedding. */

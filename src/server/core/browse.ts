@@ -55,7 +55,8 @@ export async function listFolder({
   const parent = folder ?? dataSource.name;
   const sql = getDb();
 
-  const documentRows = await sql`
+  // Two independent reads, sent together.
+  const documentRowsQuery = sql`
     SELECT * FROM documents
     WHERE data_source_id = ${dataSource.id}
       AND status = 'latest'
@@ -66,10 +67,10 @@ export async function listFolder({
   `;
   // The parents entry right below `parent` is a subfolder when it isn't the
   // document itself (position 1).
-  const folderRows =
+  const folderRowsQuery =
     after !== undefined
-      ? []
-      : await sql`
+      ? Promise.resolve([])
+      : sql`
     SELECT DISTINCT d.parents[position.i] AS folder
     FROM documents d, generate_subscripts(d.parents, 1) AS position(i)
     WHERE d.data_source_id = ${dataSource.id}
@@ -79,6 +80,10 @@ export async function listFolder({
       AND d.parents[position.i + 1] = ${parent}
     ORDER BY folder
   `;
+  const [documentRows, folderRows] = await Promise.all([
+    documentRowsQuery,
+    folderRowsQuery,
+  ]);
 
   const documents = documentRows.slice(0, limit).map(parseDocumentRevision);
   return {
@@ -142,6 +147,10 @@ export async function findDocuments({
           word_similarity(${query}, title) DESC, title, document_id`
     : sql`title, document_id`;
 
+  const select = (tx: typeof sql) => tx`
+    SELECT * FROM documents WHERE ${where} ORDER BY ${order} LIMIT ${limit}
+  `;
+  if (!query) return (await select(sql)).map(parseDocumentRevision);
   const rows = await sql.begin(async (tx) => {
     // `<%` compares with this threshold; the default 0.6 misses one-letter
     // typos in short words ("falover" scores 0.55 against "… failover").
@@ -152,9 +161,7 @@ export async function findDocuments({
         true
       )
     `;
-    return tx`
-      SELECT * FROM documents WHERE ${where} ORDER BY ${order} LIMIT ${limit}
-    `;
+    return select(tx);
   });
   return rows.map(parseDocumentRevision);
 }

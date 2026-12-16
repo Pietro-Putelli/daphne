@@ -14,10 +14,10 @@ import { getDb } from "./db";
 import { ingestConcurrency, tikaUrl } from "./env";
 import {
   collectStats,
+  formatIngestCounts,
+  formatIngestEvent,
   reconcile,
   runIngest,
-  type IngestEvent,
-  type IngestReport,
 } from "./ingest";
 
 const { values, positionals } = parseArgs({
@@ -51,7 +51,9 @@ try {
         for (const documentId of report.orphansDeleted) {
           console.log(`  orphan deleted: ${documentId}`);
         }
-        report.rewritten.forEach((event) => console.log(`  ${line(event)}`));
+        report.rewritten.forEach((event) =>
+          console.log(`  ${formatIngestEvent(event)}`),
+        );
         if (notRepaired > 0) process.exitCode = 1;
       }
       break;
@@ -61,9 +63,9 @@ try {
         dataSourceName,
         concurrency: ingestConcurrency(process.env.INGEST_CONCURRENCY),
         force: true,
-        onEvent: (event) => console.log(line(event)),
+        onEvent: (event) => console.log(formatIngestEvent(event)),
       });
-      console.log(summary(report));
+      console.log(formatIngestCounts(report));
       if (report.counts.failed > 0) process.exitCode = 1;
       break;
     }
@@ -88,14 +90,4 @@ try {
   }
 } finally {
   await getDb().close();
-}
-
-function line({ outcome, key, detail }: IngestEvent): string {
-  return `${outcome}: ${key}${detail ? ` (${detail})` : ""}`;
-}
-
-function summary({ counts }: IngestReport): string {
-  return Object.entries(counts)
-    .map(([outcome, count]) => `${count} ${outcome}`)
-    .join(", ");
 }

@@ -11,7 +11,6 @@ import { apiToken } from "./env";
  * text must call it before any other work.
  */
 export function refuseWithoutToken(request: Request): Response | null {
-  const headers = { "Cache-Control": "no-store" };
   let expected: string | null;
   try {
     expected = apiToken(process.env.DAPHNE_API_TOKEN);
@@ -21,10 +20,7 @@ export function refuseWithoutToken(request: Request): Response | null {
     expected = null;
   }
   if (!expected) {
-    return Response.json(
-      { error: "The API is not configured." },
-      { status: 503, headers },
-    );
+    return apiError(503, "The API is not configured.");
   }
 
   const header = request.headers.get("authorization") ?? "";
@@ -33,7 +29,15 @@ export function refuseWithoutToken(request: Request): Response | null {
   );
   const wanted = Buffer.from(expected);
   if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
-    return Response.json({ error: "Unauthorized." }, { status: 401, headers });
+    return apiError(401, "Unauthorized.");
   }
   return null;
+}
+
+/** API responses carry source text or errors: never cached. */
+export const noStore = { "Cache-Control": "no-store" };
+
+/** A JSON error response, `{ error }`, never cached. */
+export function apiError(status: number, error: string): Response {
+  return Response.json({ error }, { status, headers: noStore });
 }
