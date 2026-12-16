@@ -1,0 +1,268 @@
+# Ingestion
+
+How a file in the source bucket becomes chunks ready to store: change
+detection, parsing, chunking and embedding. Where the chunks and revisions
+are stored, and how they are indexed, is in [storage](storage.md).
+
+```
+S3 object
+  → new or changed?            ETag against the latest revision in Postgres
+  → parse into a section tree  Markdown, plain text (PDF later)
+  → split into chunks          at most 512 tokens, each with its headings
+  → embed                      text-embedding-3-large, 1536 dimensions
+  → store                      Qdrant first, then Postgres (see storage)
+```
+
+## Code
+
+| Concept                     | Where                                        |
+| --------------------------- | -------------------------------------------- |
+| Source bucket access        | `src/server/storage.ts`                      |
+| File → section tree         | `src/server/ingest/`                         |
+| Section tree, title section | `src/server/core/sections.ts`                |
+| Tokenizer, splitter         | `src/server/core/tokens.ts`, `splitter.ts`   |
+| Tests                       | `tests/server/ingest/`, `tests/server/core/` |
+
+Debug commands: `bun run sections <path>` prints section trees;
+`bun run chunks <path> [--max-chunk-size N]` prints chunks.
+
+## Source files
+
+- **One S3 bucket per environment,** also in development. A file's key is
+  `<data source>/<path>`: the first folder is the data source, the rest is
+  the document's path (`document_id`).
+- **Credentials come only from the AWS SDK's default chain** (a profile
+  locally, a role on AWS), never from `.env` files or code.
+
+## The ingest worker
+
+`bun run ingest [--data-source X] [--watch]` scans the bucket, compares it
+with Postgres and processes what changed.
+
+- **A re-runnable job, no workflow engine in v1.** Every step is idempotent,
+  so re-running the job is the retry.
+  - _Later:_ Temporal, once uploads must be processed within seconds or
+    work must spread across machines.
+- **One run at a time, by hand.** Two overlapping runs could write the same
+  document at once; nothing prevents it in v1. _Rejected:_ a Postgres
+  advisory lock: Temporal will give one writer per source through fixed
+  workflow ids, so the lock would be temporary code.
+- **Change detection by ETag** against the latest revision: unchanged
+  objects are skipped without downloading.
+- **Bounded concurrency,** so a large bucket doesn't flood the embedding API.
+- **`--watch` polls the bucket** on an interval. _Rejected:_ S3 events, which
+  don't exist locally.
+- **A report per run:** added, updated, metadata-only, skipped, unsupported
+  and failed documents. One failed file never stops the run.
+
+## Parsing: section trees
+
+Every format becomes the same structure, `{ prefix, content, sections }`. A
+prefix is a heading: the splitter repeats it at the start of every chunk
+below it. The splitter never needs to know the original format.
+
+### A tree, not flat text
+
+- **Chose:** keep the document's structure as a tree of headings and blocks.
+- **Why:** a chunk about "step 3" means nothing without its path ("Runbook:
+  Postgres failover › Promote the replica"). The tree also gives the splitter
+  natural places to cut.
+- **Rejected:**
+  - _Flat text cut into windows:_ chunks lose their headings and are cut
+    mid-section.
+  - _One chunk per heading:_ sizes vary from a line to pages.
+- **Cost:** one parser per format.
+
+### `#` and `##` open sections; deeper headings stay in the text
+
+- **Why:** every level becomes a prefix repeated in each chunk. Two levels
+  plus the title cost at most three eighths of a chunk; deeper levels would
+  crowd out the text. `###` sections are usually short and pack well with
+  their neighbours.
+- **Rejected:** _all six levels._
+- **Revisit when:** long documents have large `###` sections that keep
+  getting cut.
+
+### Each block is its own leaf
+
+Each paragraph, list, table or code block is a leaf, and so is each
+paragraph of a plain-text file. The splitter packs whole blocks into chunks
+and cuts inside one only when that block alone is too big.
+
+### The title starts every chunk
+
+- **Chose:** a `$title: …` line, and `$author: …` when known, heads every
+  chunk. The title comes from front matter, else the first `#` heading, else
+  the file name; a `#` heading equal to the title is not repeated.
+- **Left out on purpose:** the update time. It would change every chunk's
+  text whenever the file changes, forcing every chunk to be embedded again.
+- **Note:** the title line is part of every chunk's text and hash, so a
+  title change re-embeds the document.
+
+### Front matter: only title, tags and author
+
+- **Tags come only from front matter** (`tags: [ops, database]`). Plain-text
+  files have none, and nothing infers tags from the text.
+- **Why:** values with the wrong type are rejected with a reason rather than
+  silently ignored, and nothing unvalidated reaches search payloads.
+- **Revisit when:** connectors arrive; they can set structured tags such as
+  `author:…` from what the source system knows.
+
+### Plain text: no guessed headings
+
+- **Rejected:** _guessing headings_ from all-caps lines or numbering. A false
+  positive would put a random line at the top of every chunk below it.
+- **Cost:** plain-text chunks carry only the title.
+
+### Libraries
+
+- **Chose:** the `mdast` family (`mdast-util-from-markdown`, GFM and front
+  matter extensions). It gives a syntax tree and writes Markdown back from
+  it.
+- **Rejected:**
+  - _Regular expressions for headings:_ break on `#` inside code blocks.
+  - _`marked` or `markdown-it`:_ built to render HTML; we need the tree and
+    Markdown back.
+
+### Encoding
+
+Files must be valid UTF-8; an invalid file is reported, not indexed with
+replacement characters. A byte-order mark is stripped and Windows line
+endings are normalised.
+
+### PDFs (later)
+
+Text will be extracted by Apache Tika, a container that runs alongside the
+app. Each page becomes a section headed `$pdfPage: n/N`, so citations can
+name the page, and its paragraphs become leaves. Tika doesn't recover
+headings.
+
+- **Rejected:** _a hosted OCR model returning Markdown:_ better headings and
+  tables, but a cost per page and the content leaves our infrastructure.
+
+## Chunking
+
+The splitter turns a section tree into chunks of at most 512 tokens, each
+starting with its title and heading path:
+
+1. Count the tokens of every heading and block.
+2. A section that fits whole becomes one chunk.
+3. Otherwise its children are packed, in order, into as few chunks as fit.
+4. A single block too big for a chunk is cut into equal pieces, at sentence
+   ends or line breaks when one is close.
+5. Chunks that are only whitespace are dropped.
+
+Each chunk is `{ chunkIndex, text, chunkHash, tokenCount }`. `chunkIndex` is
+the chunk's position in its document (0, 1, 2…), not a byte offset.
+
+### Structure-aware packing
+
+- **Rejected:**
+  - _Fixed-size windows with overlap:_ cut mid-sentence, store the overlap
+    twice (more vectors, duplicate hits), and lose the headings.
+  - _Recursive character splitters:_ count characters instead of tokens and
+    don't carry headings into each chunk.
+- **Cost:** more code than a window splitter.
+
+### 512 tokens, a constant in code
+
+- **Why 512:** small enough that a vector stays about one topic, big enough
+  for a full procedure step with its headings; several hits still fit in an
+  answer prompt.
+- **Rejected:**
+  - _256:_ more chunks, and headings take a larger share of each.
+  - _1024 or more:_ one vector averages several topics, so precision drops.
+- **Why a constant:** two machines with different values would mix chunk
+  sizes in one data source without anyone noticing. A change goes through
+  review, followed by re-chunking. _Rejected:_ an environment variable.
+- `bun run chunks --max-chunk-size N` still overrides it for experiments.
+- **Revisit when:** search evaluation shows chunks missing context.
+
+### Tokens counted with the model's own tokenizer
+
+- **Chose:** `cl100k_base`, the tokenizer of `text-embedding-3-large`,
+  through `js-tiktoken`. It is plain JavaScript, with no native build. Text
+  that looks like a special token (`<|endoftext|>`) is ordinary text.
+- **Rejected:** _estimating from characters (≈4 per token):_ wrong for code
+  and for languages other than English.
+
+### Equal pieces, cut at sentence ends
+
+- **Chose:** an oversized block is cut into pieces of equal size, not
+  512 + 512 + a small stub. Each cut then moves back to the nearest sentence
+  end or line break, at most a quarter of the piece back; a cut never moves
+  past the limit. The cut goes after a line break, so the next piece starts
+  a line, and a list number such as `2.` is not a sentence end. When no
+  sentence end is close (a table, a long URL), the cut stays at the token. A
+  cut never splits a character.
+- **Rejected:**
+  - _Cutting at exactly 512:_ a tiny last piece, and cuts mid-sentence.
+  - _A sentence-splitting library:_ language rules and another dependency.
+- **Cost:** some pieces are a little shorter, so slightly more chunks.
+
+### Token counts are summed, not re-counted
+
+- **Chose:** each heading and block is counted once, and a chunk's count is
+  the sum of its parts.
+- **Accepted trade-off:** tokens can merge where two parts meet, so encoding
+  the finished chunk may differ by a token or so. The embedding model
+  accepts 8,191 tokens; re-counting every chunk would buy nothing. On the
+  sample documents, re-counting gives exactly the summed numbers.
+
+### Headings capped at 64 tokens each
+
+- **Chose:** a heading longer than an eighth of a chunk is cut, ends in
+  `...`, and the rest moves into the text. Title, `#` and `##` then take at
+  most 192 tokens. A heading over the cap only by its line break is kept
+  whole.
+- **Safety check:** a document whose headings take half a chunk or more is
+  rejected (`headings-too-long`). Only a tree deeper than title, `#` and
+  `##` could reach it.
+
+### `chunkHash`: SHA-256 of the text, from `node:crypto`
+
+- **Why:** the [embedding cache](#embedding-cache) reuses the vector of any
+  chunk whose text hasn't changed, so the hash covers the text only: a tag
+  change keeps every vector.
+- **Rejected:**
+  - _BLAKE3:_ faster, but needs a package; hashing time is nothing next to
+    an embedding call.
+  - _Bun's own hasher:_ ties the code to Bun; `node:crypto` runs anywhere.
+
+### How to check
+
+- `bun test tests/server/core`: packing, heading paths, sentence cuts,
+  characters kept whole, the heading cap and `headings-too-long`.
+- `bun run chunks dev/sample-docs`: every chunk is at most 512 tokens and
+  starts with its `$title:` line.
+- `bun run chunks dev/sample-docs --max-chunk-size 64`: packing, equal cuts
+  and heading paths at a small scale.
+
+## Embedding
+
+### One model: `text-embedding-3-large` at 1536 dimensions
+
+- **Chose:** the large model only, shortened to 1536 dimensions: one
+  collection, one tokenizer.
+- **Why 1536:** half the memory of the full 3,072 for a small loss in
+  retrieval quality.
+- **Rejected:** _`text-embedding-3-small`:_ about six times cheaper and
+  faster, but weaker retrieval.
+- **Revisit when:** embedding cost matters more than retrieval quality.
+
+### Batches with retry
+
+Chunks are embedded in batches of 128 (128 × 512 tokens is far under the
+API's per-request limit), with retry and backoff on rate limits and server
+errors.
+
+### Embedding cache
+
+- **Chose:** before a document's points are replaced, its existing points
+  are read back with their vectors, and any new chunk whose `chunkHash`
+  matches reuses that vector. Editing one paragraph re-embeds only its
+  chunks.
+- **Why:** speed and rate limits more than cost: re-embedding a
+  50,000-token document costs well under a cent.
+- **Rejected:** _a cache shared across documents:_ it would also cover moved
+  files, but needs its own index and code for a saving that small.

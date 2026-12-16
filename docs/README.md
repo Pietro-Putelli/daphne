@@ -24,8 +24,10 @@ search:  question → embed → Qdrant → keep hits that match Postgres → res
 
 ## Reading order
 
-1. [Ingestion](ingestion/README.md): from a file to searchable chunks.
-2. [Search](search/README.md): from a question to cited passages.
+1. [Ingestion](ingestion.md): from a file to chunks ready to store.
+2. [Storage](storage.md): Postgres, Qdrant and their indexes; how they stay
+   consistent.
+3. [Search](search/README.md): from a question to cited passages.
 
 ## Principles behind every decision
 
