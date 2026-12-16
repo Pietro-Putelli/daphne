@@ -173,6 +173,36 @@ export async function* readChunkPoints({
   } while (offset !== null);
 }
 
+/**
+ * How many chunks each document of the data source has in Qdrant, read
+ * without vectors or text. Repairs compare it with Postgres.
+ */
+export async function countChunksByDocument(
+  dataSource: DataSource,
+): Promise<Map<string, number>> {
+  const collection = collectionFor(dataSource);
+  const counts = new Map<string, number>();
+  let offset: Schemas["ExtendedPointId"] | null = null;
+
+  do {
+    const page = await qdrant().scroll(collection, {
+      filter: scopedFilter(dataSource, {}),
+      limit: 1024,
+      offset: offset ?? undefined,
+      with_payload: ["document_id"],
+      with_vector: false,
+    });
+    for (const point of page.points) {
+      const documentId = parseText(point.payload?.document_id);
+      counts.set(documentId, (counts.get(documentId) ?? 0) + 1);
+    }
+    const next = page.next_page_offset;
+    offset = typeof next === "string" || typeof next === "number" ? next : null;
+  } while (offset !== null);
+
+  return counts;
+}
+
 /** Changes document metadata on every matching chunk, without re-embedding. */
 export async function updateChunkMetadata({
   dataSource,

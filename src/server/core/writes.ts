@@ -145,7 +145,11 @@ export async function upsertDocument({
     textSize: textBytes,
   };
 
-  const split = splitDocument({ tree, tokenizer });
+  const split = splitDocument({
+    tree,
+    tokenizer,
+    maxTokens: dataSource.maxChunkSize,
+  });
   if (split.kind === "headings-too-long") return split;
 
   const latest = await findLatestRevision({

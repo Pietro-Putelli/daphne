@@ -6,7 +6,7 @@ export {
   createDataSource,
   findDataSource,
   listDataSources,
-  setDataSourceOcr,
+  updateDataSourceSettings,
   type DataSource,
   type DataSourceId,
 } from "./data-sources";
@@ -32,6 +32,7 @@ export {
 export { tokenizerFor, type Tokenizer } from "./tokens";
 export {
   countChunkPoints,
+  countChunksByDocument,
   createChunkCollections,
   deleteChunkPoints,
   readChunkPoints,

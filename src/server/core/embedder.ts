@@ -34,8 +34,9 @@ export function embeddingDimensions(embeddingModel: string): number {
 }
 
 /**
- * Texts per request. 128 chunks of at most 512 tokens stay far below the
- * API's per-request token limit.
+ * Texts per request. 128 chunks of at most 2048 tokens (the largest chunk
+ * size a data source may set, migration 0004) stay under the API's
+ * per-request token limit.
  */
 const batchSize = 128;
 

@@ -200,7 +200,7 @@ the chunk's position in its document (0, 1, 2…), not a byte offset.
     don't carry headings into each chunk.
 - **Cost:** more code than a window splitter.
 
-### 512 tokens, a constant in code
+### 512 tokens by default, stored per data source
 
 - **Why 512:** small enough that a vector stays about one topic, big enough
   for a full procedure step with its headings; several hits still fit in an
@@ -208,9 +208,13 @@ the chunk's position in its document (0, 1, 2…), not a byte offset.
 - **Rejected:**
   - _256:_ more chunks, and headings take a larger share of each.
   - _1024 or more:_ one vector averages several topics, so precision drops.
-- **Why a constant:** two machines with different values would mix chunk
-  sizes in one data source without anyone noticing. A change goes through
-  review, followed by re-chunking. _Rejected:_ an environment variable.
+- **Stored per data source** (`data_sources.max_chunk_size`, 64–2048,
+  default 512), as the reference stores it in each data source's config:
+  every machine reads the same value, so sizes can't mix within a data
+  source. Change it with `bun run data-source <name> --max-chunk-size N`,
+  then `bun run rechunk --data-source <name>`. _Rejected:_ a constant in code
+  (one size for every data source, and no way to try another on a scratch
+  data source); an environment variable (machines could disagree).
 - `bun run chunks --max-chunk-size N` still overrides it for experiments.
 - **Revisit when:** search evaluation shows chunks missing context.
 

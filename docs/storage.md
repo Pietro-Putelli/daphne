@@ -379,12 +379,33 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
 - **Prevention first:** writes go Qdrant → Postgres, and
   every step is idempotent, so re-running ingest repairs most failures.
-- **`bun run reconcile`:** deletes orphaned points and re-ingests documents
-  whose chunk count differs from Qdrant's. _Rejected:_ cleaning up by hand.
-- **`bun run rechunk`:** re-parses from S3 and re-ingests, after a change to
-  the splitter, the chunk size or the model.
-- **Changing the embedding model:** build the new model's collection
-  alongside, re-chunk into it, then switch the data source over.
+  **Code:** `src/server/ingest/repair.ts`, `src/server/run-repair.ts`.
+
+- **`bun run reconcile [--data-source X]`:** deletes chunks whose document
+  has no latest revision (each re-checked right before deleting) and
+  re-ingests documents whose chunk count in Qdrant differs from their
+  revision's. A second run finds nothing, unless a re-ingest failed (not
+  parsed, too large, gone from the bucket): that document is reported every
+  run until it's resolved. _Rejected:_ cleaning up by hand.
+- **`bun run rechunk [--data-source X]`:** an ingest that downloads every
+  file regardless of its ETag. Upsert rewrites only documents whose stored
+  chunks differ from what their text splits into now, and unchanged chunk
+  texts keep their vectors. Use it after a chunk size, OCR or splitter
+  change. PDFs go through Tika again. It can't rebuild a document whose new
+  split fails (headings taking half of a smaller chunk size) or a scan read
+  with OCR that is now turned off (no text): those keep their previous
+  chunks and are reported as not parsed.
+- **`bun run stats`:** documents and chunks per data source, in Postgres and
+  in Qdrant; a difference means "run reconcile".
+- **Run them with no ingest running:** a document being written has chunks
+  before its row, and reconcile would delete them as orphans (the next
+  reconcile then rewrites the document, since its count is wrong); and two
+  writers on one document can fail on the one-latest-revision index. Nothing
+  enforces this in v1.
+- **Changing the embedding model: not built yet.** The intended procedure
+  is to build the new model's collection alongside, re-chunk into it, then
+  switch the data source over; today `rechunk` writes only to the data
+  source's current model, and nothing changes `embedding_model`.
 
 ## Browsing
 

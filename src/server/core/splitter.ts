@@ -3,10 +3,9 @@ import type { Section } from "./sections";
 import type { Tokenizer } from "./tokens";
 
 /**
- * The most tokens a chunk may hold. Every chunk of every data source is cut
- * to this size, so it is a reviewed constant rather than a setting: two
- * machines with different values would mix chunk sizes in one data source.
- * Changing it means re-chunking every document.
+ * The default chunk size, in tokens. Each data source stores its own
+ * (`data_sources.max_chunk_size`, 512 unless changed), so every machine
+ * splits a data source the same way; changing it takes a `rechunk`.
  */
 export const maxChunkTokens = 512;
 

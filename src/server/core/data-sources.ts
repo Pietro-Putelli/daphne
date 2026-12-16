@@ -3,6 +3,7 @@ import {
   isRowId,
   parseBoolean,
   parseDate,
+  parseInteger,
   parseText,
   rowIdNumber,
 } from "./rows";
@@ -19,6 +20,8 @@ export type DataSource = {
   embeddingModel: string;
   /** Whether PDF pages without a text layer are OCR'd at ingest. */
   ocrEnabled: boolean;
+  /** The most tokens one chunk may hold (default 512). */
+  maxChunkSize: number;
   createdAt: Date;
 };
 
@@ -48,18 +51,25 @@ export async function findDataSource(name: string): Promise<DataSource | null> {
 }
 
 /**
- * Turns OCR of PDF pages on or off for the data source. Returns null when no
- * data source has this name.
+ * Changes the data source's settings; omitted ones stay as they are. Returns
+ * null when no data source has this name. Throws when `maxChunkSize` is
+ * outside 64–2048 (the table's check).
+ *
+ * Neither setting changes documents already stored: `rechunk` re-reads them.
  */
-export async function setDataSourceOcr({
+export async function updateDataSourceSettings({
   name,
   ocrEnabled,
+  maxChunkSize,
 }: {
   name: string;
-  ocrEnabled: boolean;
+  ocrEnabled?: boolean;
+  maxChunkSize?: number;
 }): Promise<DataSource | null> {
   const [row] = await getDb()`
-    UPDATE data_sources SET ocr_enabled = ${ocrEnabled}
+    UPDATE data_sources SET
+      ocr_enabled = COALESCE(${ocrEnabled ?? null}::boolean, ocr_enabled),
+      max_chunk_size = COALESCE(${maxChunkSize ?? null}::integer, max_chunk_size)
     WHERE name = ${name}
     RETURNING *
   `;
@@ -91,6 +101,7 @@ function parseDataSource(row: Record<string, unknown>): DataSource {
     uid: parseText(row.uid),
     embeddingModel: parseText(row.embedding_model),
     ocrEnabled: parseBoolean(row.ocr_enabled),
+    maxChunkSize: parseInteger(row.max_chunk_size),
     createdAt: parseDate(row.created_at),
   };
 }

@@ -9,6 +9,13 @@ export {
   type ParseResult,
 } from "./parse";
 export {
+  collectStats,
+  reconcile,
+  type DataSourceStats,
+  type ReconcileReport,
+} from "./repair";
+export {
+  reingestDocument,
   runIngest,
   type IngestEvent,
   type IngestOutcome,

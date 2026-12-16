@@ -92,10 +92,17 @@ class FileTimeoutError extends Error {
 export async function runIngest({
   dataSourceName,
   concurrency,
+  force = false,
   onEvent = () => {},
 }: {
   dataSourceName?: string;
   concurrency: number;
+  /**
+   * Download and upsert every file, even those whose ETag matches: `rechunk`.
+   * Upsert still writes nothing for a document whose stored chunks match
+   * what its text splits into now.
+   */
+  force?: boolean;
   onEvent?: (event: IngestEvent) => void;
 }): Promise<IngestReport> {
   // An empty name would list the whole bucket, and one with "/" a folder
@@ -167,6 +174,7 @@ export async function runIngest({
     for (const object of files.values()) {
       const revision = latest.get(object.documentId);
       if (
+        !force &&
         revision &&
         revision.s3Etag === object.etag &&
         revision.sourceUpdatedAt.getTime() === object.lastModified.getTime()
@@ -253,6 +261,34 @@ async function listSourceFiles({
   }
 
   return { listed, listedKeys };
+}
+
+/**
+ * Ingests one document again from the bucket, whatever its ETag: what
+ * `reconcile` does for a document whose chunks don't match its revision.
+ */
+export async function reingestDocument({
+  dataSource,
+  documentId,
+}: {
+  dataSource: DataSource;
+  documentId: string;
+}): Promise<IngestEvent> {
+  const key = `${dataSource.name}/${documentId}`;
+  let object: StoredObject | null;
+  try {
+    object = await withRetries(() => headObject(key));
+  } catch (error) {
+    return { outcome: "failed", key, detail: errorMessage(error) };
+  }
+  if (!object) {
+    return {
+      outcome: "skipped",
+      key,
+      detail: "not in the bucket; the next ingest deletes it",
+    };
+  }
+  return ingestFile({ dataSource, object: { ...object, documentId } });
 }
 
 async function ingestFile({
