@@ -6,7 +6,7 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { renderDocumentTree, sectionText, type Section } from "@/server/core";
-import { parseDocument } from "@/server/ingest";
+import { parseFile } from "@/server/ingest";
 
 const maxShownChars = 90;
 
@@ -18,7 +18,7 @@ if (inputs.length === 0) {
 
 for (const input of inputs) {
   for (const file of await listFiles(input)) {
-    printFile(file, await Bun.file(file).bytes());
+    await printFile(file, await Bun.file(file).bytes());
   }
 }
 
@@ -34,9 +34,14 @@ async function listFiles(input: string): Promise<string[]> {
     .sort();
 }
 
-function printFile(file: string, bytes: Uint8Array) {
+async function printFile(file: string, bytes: Uint8Array) {
   console.log(`\n=== ${file}`);
-  const result = parseDocument({ fileName: path.basename(file), bytes });
+  // PDFs go through Tika (TIKA_URL), without OCR.
+  const result = await parseFile({
+    fileName: path.basename(file),
+    bytes,
+    ocrEnabled: false,
+  });
   if (result.kind !== "parsed") {
     console.log(
       `not parsed: ${result.kind}` +

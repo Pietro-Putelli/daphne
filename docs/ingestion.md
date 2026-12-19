@@ -59,9 +59,9 @@ with Postgres and processes what changed.
   folders (`.name`), unsupported extensions and invalid paths. Text files
   over 5 MB and PDFs over 50 MB are reported too large without downloading;
   any document whose extracted text exceeds 5 MB is too large as well.
-- **One write per file at a time** within a process: a file whose earlier
-  attempt timed out but is still running (it can't be cancelled) is
-  reported failed by later `--watch` runs until that attempt settles.
+- **One write per file at a time** within a process: an attempt that timed
+  out can't be cancelled, so the run waits for it to finish before it
+  returns, and the next `--watch` run starts only after it.
 - **Bounded concurrency** (`INGEST_CONCURRENCY`, default 4), so a large
   bucket doesn't flood the embedding API.
 - **Each file is tried 3 times** (waiting 1 s, then 4 s) before it is
@@ -69,9 +69,15 @@ with Postgres and processes what changed.
 - **Deletions come last,** and only after the whole listing succeeded: a
   document whose key wasn't listed is checked with `HeadObject` first, so a
   key written during the listing is never deleted.
-- **A file that no longer parses** (now empty, invalid UTF-8) is reported,
-  and its previous revision stays searchable. _Revisit:_ treating it as a
-  deletion.
+- **A file that no longer parses or is too large** (now empty, invalid
+  UTF-8, invalid front matter, an encrypted or broken PDF, a scan with OCR
+  off, headings too long, over a size cap) is reported, and its previous
+  revision stays searchable. _Revisit:_ treating it as a deletion.
+- **`--watch` remembers unreadable versions:** a file reported not parsed
+  or too large is counted again, without downloading or parsing it, until
+  its ETag or LastModified changes. A PDF Tika timed out on would otherwise
+  go back to Tika every minute. The memory lasts as long as the process;
+  `rechunk` ignores it.
 - **`--watch` polls the bucket** every 60 s. _Rejected:_ S3 events, which
   don't exist locally.
 - **A report per run:** created, updated, metadata-only, unchanged, deleted,
@@ -170,10 +176,13 @@ endings are normalised.
   pages without a text layer are OCR'd, by Tesseract). Files already
   ingested are re-read by `bun run rechunk`; a scan that was never indexed
   is picked up by the next ingest.
-- **Limits:** PDFs up to 50 MB; Tika gives up on a file after 60 s
-  (`X-Tika-Timeout-Millis`). An HTTP error from Tika (encrypted, broken
-  file) is reported as "text extraction failed"; Tika unreachable is
-  retried twice (1 s, then 4 s) and then fails the file.
+- **Limits:** PDFs up to 50 MB, checked on the download too. Ingest waits
+  at most 5 minutes for Tika's answer. Tika sets no limit of its own: with
+  `noFork` it ignores `X-Tika-Timeout-Millis`, so a parse cut off by ingest
+  keeps one Tika thread busy until it finishes or Tika restarts. A timeout or
+  an HTTP error from Tika (encrypted, broken file) is reported as "text
+  extraction failed"; Tika unreachable is retried twice (1 s, then 4 s) and
+  then fails the file.
 - **Known limits:** tables and multi-column layouts come out flattened;
   repeated headers and footers add noise; Tesseract is slow and makes
   mistakes ("RoLLback" for "Rollback" in the sample scan).
@@ -303,8 +312,9 @@ Each retry waits as long as the response's `retry-after` asks; with no
 `retry-after`, 0.5 s, doubling each time. A random extra of up to one step
 (jitter) keeps callers refused together from retrying together. A
 `retry-after` over 60 s (a long-window limit, such as a daily one) fails at
-once: ingest retries the file on its next run, and search returns an error
-instead of hanging. An exhausted quota and other errors also fail at once. Errors name the status and OpenAI's
+once: ingest retries the file on its next run. Search embeds its query with
+less patience: 3 attempts of at most 15 s each, and a `retry-after` over 5 s
+fails at once, so a search errors within about a minute instead of hanging. An exhausted quota and other errors also fail at once. Errors name the status and OpenAI's
 error code, never the key or the text.
 
 ### Embedding cache

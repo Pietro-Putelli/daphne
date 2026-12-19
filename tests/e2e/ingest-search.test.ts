@@ -174,7 +174,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
   test("editing one paragraph re-embeds only the chunks it touches", async () => {
     const key = `${name}/runbooks/incidents/database-failover.md`;
     const original = await getObject(key);
-    if (!original) throw new Error("seeded runbook missing");
+    if (!original?.body) throw new Error("seeded runbook missing");
     const edited =
       new TextDecoder().decode(original.body) +
       "\nAfter a failover, post the incident summary within one hour.\n";

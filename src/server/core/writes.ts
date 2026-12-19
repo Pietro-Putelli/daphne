@@ -197,14 +197,19 @@ export async function upsertDocument({
         },
       });
     }
-    // Same metadata as the row: if the payload differed, a metadata update
-    // had crashed before its revision was recorded, and is now undone.
-    if (latest.metadataHash === metadataHash) {
+    // Same metadata and chunk count as the row: if the payload differed, a
+    // metadata update had crashed before its revision was recorded, and is
+    // now undone. A different count means a re-split (a new chunk size)
+    // crashed after its points were written: the row is recorded again.
+    if (
+      latest.metadataHash === metadataHash &&
+      latest.chunkCount === split.chunks.length
+    ) {
       return { kind: "unchanged", revision: latest };
     }
     const revision = await recordRevision({
       ...revisionFields,
-      chunkCount: latest.chunkCount,
+      chunkCount: split.chunks.length,
     });
     return { kind: "metadata-updated", revision };
   }

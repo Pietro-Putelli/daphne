@@ -496,7 +496,7 @@ queries before it reads any text.
   ```sql
   CREATE EXTENSION pg_trgm;
   CREATE INDEX documents_latest_parents ON documents USING GIN (parents) WHERE status = 'latest';
-  CREATE INDEX documents_latest_parent  ON documents (data_source_id, (parents[2])) WHERE status = 'latest';
+  CREATE INDEX documents_latest_parent  ON documents (data_source_id, (parents[2]), document_id) WHERE status = 'latest';
   CREATE INDEX documents_latest_title   ON documents USING GIN (title gin_trgm_ops) WHERE status = 'latest';
   CREATE INDEX documents_latest_tags    ON documents USING GIN (tags) WHERE status = 'latest';
   ```

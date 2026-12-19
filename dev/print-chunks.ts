@@ -14,7 +14,7 @@ import {
   type Tokenizer,
   defaultEmbeddingModel,
 } from "@/server/core";
-import { parseDocument } from "@/server/ingest";
+import { parseFile } from "@/server/ingest";
 
 // The model data sources embed with; it decides the tokenizer.
 const embeddingModel = defaultEmbeddingModel;
@@ -44,7 +44,7 @@ const tokenizer: Tokenizer = modelTokenizer;
 
 for (const input of positionals) {
   for (const file of await listFiles(input)) {
-    printFile(file, await Bun.file(file).bytes());
+    await printFile(file, await Bun.file(file).bytes());
   }
 }
 
@@ -60,9 +60,14 @@ async function listFiles(input: string): Promise<string[]> {
     .sort();
 }
 
-function printFile(file: string, bytes: Uint8Array) {
+async function printFile(file: string, bytes: Uint8Array) {
   console.log(`\n=== ${file}`);
-  const parsed = parseDocument({ fileName: path.basename(file), bytes });
+  // PDFs go through Tika (TIKA_URL), without OCR.
+  const parsed = await parseFile({
+    fileName: path.basename(file),
+    bytes,
+    ocrEnabled: false,
+  });
   if (parsed.kind !== "parsed") {
     console.log(`not parsed: ${parsed.kind}`);
     return;

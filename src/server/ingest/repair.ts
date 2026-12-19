@@ -7,7 +7,11 @@ import {
   listLatestRevisions,
   type DataSource,
 } from "@/server/core";
-import { reingestDocument, type IngestEvent } from "./run";
+import {
+  reingestDocument,
+  settleAbandonedAttempts,
+  type IngestEvent,
+} from "./run";
 
 // Repairs that compare Qdrant with Postgres, which wins: chunks without a
 // latest revision are orphans, and a revision whose chunk count differs from
@@ -80,6 +84,7 @@ export async function reconcile({
     }
     reports.push(report);
   }
+  await settleAbandonedAttempts();
   return reports;
 }
 

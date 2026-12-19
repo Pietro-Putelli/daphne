@@ -1,10 +1,17 @@
 import type { DataSource } from "./data-sources";
 import { findLatestRevisions, type DocumentRevisionId } from "./documents";
 import { embedTexts } from "./embedder";
-import { searchChunkPoints, type ChunkSearchFilter } from "./vectors";
+import {
+  searchChunkPoints,
+  type ChunkPayload,
+  type ChunkSearchFilter,
+} from "./vectors";
 
 /** The most results one search returns. */
 export const maxSearchTopK = 1024;
+
+/** Qdrant queries one search sends at once, however many data sources. */
+const searchConcurrency = 16;
 
 export type SearchFilter = ChunkSearchFilter;
 
@@ -15,9 +22,11 @@ export type SearchHit = {
   dataSource: string;
   documentId: string;
   /**
-   * The document's latest revision when the search ran. Its text may be a
-   * moment newer than the chunk's while the document is being rewritten; an
-   * answer keeps its own copy of `text` for that reason.
+   * The document's latest revision when the search ran. While the document
+   * is being rewritten the chunk may come from either side of the rewrite:
+   * its text can be newer than this revision (the new chunks are written
+   * before the new row) or older (the row changed between this search's two
+   * reads). An answer keeps its own copy of `text` for that reason.
    */
   revisionId: DocumentRevisionId;
   title: string;
@@ -71,12 +80,20 @@ export async function searchDocuments({
     const [vector] = await embedTexts({
       embeddingModel: model,
       texts: [query],
+      purpose: "search",
     });
     vectorByModel.set(model, vector);
   }
 
-  const perDataSource = await Promise.all(
-    dataSources.map(async (dataSource) => {
+  const candidates: {
+    dataSource: DataSource;
+    score: number;
+    payload: ChunkPayload;
+  }[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < dataSources.length) {
+      const dataSource = dataSources[next++];
       const vector = vectorByModel.get(dataSource.embeddingModel);
       if (!vector) throw new Error(`No query vector for ${dataSource.name}.`);
       const points = await searchChunkPoints({
@@ -85,10 +102,16 @@ export async function searchDocuments({
         filter,
         limit: topK,
       });
-      return points.map((point) => ({ dataSource, ...point }));
-    }),
+      for (const point of points) candidates.push({ dataSource, ...point });
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(searchConcurrency, dataSources.length) },
+      worker,
+    ),
   );
-  const candidates = perDataSource.flat().sort((a, b) => b.score - a.score);
+  candidates.sort((a, b) => b.score - a.score);
 
   // One lookup per document, however many of its chunks were hits.
   const documents = new Map(

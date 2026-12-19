@@ -74,7 +74,8 @@ export async function runBrowse(
     tagsParam === null ? undefined : tagsParam.split(",").filter(Boolean);
   const under = params.get("under") ?? undefined;
   const folder = params.get("folder") ?? undefined;
-  const after = params.get("after") ?? undefined;
+  // An empty `after` is no cursor: the first page, subfolders included.
+  const after = params.get("after") || undefined;
   const finding =
     title !== undefined || tags !== undefined || under !== undefined;
 

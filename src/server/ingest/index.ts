@@ -1,6 +1,11 @@
 // Ingestion: turning files from the source bucket into documents for core.
 // Code outside this folder imports from here, never from a file inside it.
-export { parseDocument, type ParsedDocument, type ParseResult } from "./parse";
+export {
+  parseDocument,
+  parseFile,
+  type ParsedDocument,
+  type ParseResult,
+} from "./parse";
 export { collectStats, reconcile } from "./repair";
 export {
   formatIngestCounts,

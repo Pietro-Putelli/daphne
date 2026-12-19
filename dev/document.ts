@@ -8,7 +8,8 @@
 // folders. The file's modification time stands in for S3's LastModified, and
 // its MD5 for the ETag, as S3 computes it for a single-part upload.
 //
-// Needs Postgres, Qdrant (`bun run qdrant:init`) and OPENAI_API_KEY.
+// Needs Postgres, Qdrant (`bun run qdrant:init`) and OPENAI_API_KEY; a PDF
+// also needs Tika (TIKA_URL).
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -21,7 +22,7 @@ import {
   defaultEmbeddingModel,
 } from "@/server/core";
 import { getDb } from "@/server/db";
-import { parseDocument } from "@/server/ingest";
+import { parseFile } from "@/server/ingest";
 
 // The model new data sources embed with.
 const embeddingModel = defaultEmbeddingModel;
@@ -75,9 +76,10 @@ async function upsertFile(
 ) {
   const documentId = documentIdOption ?? path.basename(file);
   const bytes = await Bun.file(file).bytes();
-  const parsed = parseDocument({
+  const parsed = await parseFile({
     fileName: path.posix.basename(documentId),
     bytes,
+    ocrEnabled: dataSource.ocrEnabled,
   });
   if (parsed.kind !== "parsed") {
     console.log(`not parsed: ${parsed.kind}`);

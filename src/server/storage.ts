@@ -80,13 +80,17 @@ export async function headObject(key: string): Promise<StoredObject | null> {
 
 /**
  * Downloads the object's bytes, or returns `null` if no object has this key.
+ * An object over `maxBytes` is not read: its `body` is `null`. Checking the
+ * download itself matters because the object can be replaced by a larger one
+ * after a listing gave its size.
  *
  * The returned metadata describes the bytes returned. Use it rather than an
  * earlier `headObject` result: the file can change between the two calls.
  */
 export async function getObject(
   key: string,
-): Promise<{ object: StoredObject; body: Uint8Array } | null> {
+  { maxBytes = Infinity }: { maxBytes?: number } = {},
+): Promise<{ object: StoredObject; body: Uint8Array | null } | null> {
   try {
     const response = await getS3().send(
       new GetObjectCommand({ Bucket: bucket(), Key: key }),
@@ -94,13 +98,17 @@ export async function getObject(
     if (!response.Body) {
       throw new Error(`S3 returned no body for "${key}".`);
     }
-    const body = await response.Body.transformToByteArray();
     const object = toStoredObject({
       key,
       sizeBytes: response.ContentLength,
       lastModified: response.LastModified,
       etag: response.ETag,
     });
+    if (object.sizeBytes > maxBytes) {
+      await response.Body.transformToWebStream().cancel();
+      return { object, body: null };
+    }
+    const body = await response.Body.transformToByteArray();
     return { object, body };
   } catch (error) {
     if (error instanceof NoSuchKey) return null;

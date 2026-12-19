@@ -9,11 +9,11 @@ import type { ParseResult } from "./parse";
 // which page it came from. Tika recovers no headings, so pages are flat.
 
 /**
- * Asked of Tika per file. With `noFork` (tika-config.xml) Tika may not
- * enforce it on a parser that hangs, so the request itself is also cut off
- * after `requestTimeoutMs`. OCR of a long scan can take minutes.
+ * How long ingest waits for Tika's answer. OCR of a long scan can take
+ * minutes. Tika itself sets no limit: with `noFork` (tika-config.xml) it
+ * ignores `X-Tika-Timeout-Millis`, so a parse cut off here keeps one of
+ * Tika's threads busy until it finishes or Tika restarts.
  */
-const tikaTimeoutMs = 60_000;
 const requestTimeoutMs = 5 * 60_000;
 
 /** Attempts per request when Tika can't be reached, the first included. */
@@ -51,9 +51,9 @@ const blockTags = new Set([
  * is the PDF's own title (`dc:title`) when it has one, else the file name.
  *
  * Returns `extraction-failed` when Tika answers with an error (an encrypted or
- * broken PDF), and `no-text` when no page has text: a scan, unless
- * `ocrEnabled` lets Tika read the page images. Throws `ExtractionError` when
- * Tika can't be reached.
+ * broken PDF) or takes longer than 5 minutes, and `no-text` when no page has
+ * text: a scan, unless `ocrEnabled` lets Tika read the page images. Throws
+ * `ExtractionError` when Tika can't be reached.
  */
 export async function parsePdf({
   fileName,
@@ -65,6 +65,14 @@ export async function parsePdf({
   ocrEnabled: boolean;
 }): Promise<ParseResult> {
   const response = await requestTika({ bytes, ocrEnabled });
+  if (response === "timed-out") {
+    // Tika is busy with this file, not down: sending it again would only
+    // queue a second copy, so it is this file's failure.
+    return {
+      kind: "extraction-failed",
+      reason: "Tika took longer than 5 minutes",
+    };
+  }
   if (!response.ok) {
     await response.body?.cancel();
     return {
@@ -81,18 +89,11 @@ export async function parsePdf({
   } catch {
     return { kind: "extraction-failed", reason: "unreadable Tika response" };
   }
+  // The request's Content-Type makes Tika use its PDF parser whatever the
+  // bytes are: a file named .pdf that isn't one comes back as an HTTP error.
   const html = field(body, "X-TIKA:content");
-  const detectedType = field(body, "Content-Type");
-  if (typeof html !== "string" || typeof detectedType !== "string") {
+  if (typeof html !== "string") {
     return { kind: "extraction-failed", reason: "unexpected Tika response" };
-  }
-  // Tika detects the type from the bytes: a file named .pdf may be
-  // something else, whose HTML has no pages.
-  if (!detectedType.startsWith("application/pdf")) {
-    return {
-      kind: "extraction-failed",
-      reason: `not a PDF (Tika detected ${detectedType})`,
-    };
   }
   const { pages, pageCount } = splitPages(html);
   if (pages.length === 0) return { kind: "no-text" };
@@ -125,7 +126,7 @@ export async function parsePdf({
 /**
  * Sends the PDF to Tika, retrying only when the request itself fails (Tika
  * down or restarting), waiting 1 s, then 4 s. An HTTP error is Tika's answer
- * about this file and is returned as it is.
+ * about this file and is returned as it is; so is a timeout, as "timed-out".
  */
 async function requestTika({
   bytes,
@@ -133,7 +134,7 @@ async function requestTika({
 }: {
   bytes: Uint8Array;
   ocrEnabled: boolean;
-}): Promise<Response> {
+}): Promise<Response | "timed-out"> {
   const url = new URL("tika/html", tikaUrl(process.env.TIKA_URL));
   for (let attempt = 1; ; attempt++) {
     try {
@@ -144,7 +145,6 @@ async function requestTika({
           "Content-Type": "application/pdf",
           // `auto` OCRs only pages without enough text.
           "X-Tika-PDFOcrStrategy": ocrEnabled ? "auto" : "no_ocr",
-          "X-Tika-Timeout-Millis": String(tikaTimeoutMs),
         },
         // A copy, typed as backed by a plain ArrayBuffer, as fetch requires.
         body: new Uint8Array(bytes),
@@ -152,9 +152,7 @@ async function requestTika({
       });
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {
-        // Tika is busy with this file, not down: sending it again would
-        // only queue a second copy.
-        throw new ExtractionError("Tika took longer than 5 minutes.");
+        return "timed-out";
       }
       if (attempt === attempts) {
         const name = error instanceof Error ? error.name : "unknown error";

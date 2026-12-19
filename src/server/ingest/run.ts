@@ -21,10 +21,10 @@ import {
 import {
   isPdfFileName,
   isSupportedFileName,
-  parseDocument,
+  parseFile,
   type ParseResult,
 } from "./parse";
-import { ExtractionError, parsePdf } from "./pdf";
+import { ExtractionError } from "./pdf";
 
 /** The largest PDF ingest downloads; its text must still fit the text cap. */
 const maxPdfBytes = 50 * 1024 * 1024;
@@ -85,18 +85,29 @@ const attemptsPerFile = 3;
  * How long one attempt at one file may take. A stalled download or store
  * call then fails the file instead of holding a worker for good. The stalled
  * call itself can't be cancelled and may still finish later; its writes are
- * idempotent. A timed-out file is not retried in the same run, and its key
- * stays in `inFlight` until the stalled call settles, so a later run in the
- * same process (`--watch`) skips it rather than writing the same document at
- * the same time.
+ * idempotent. A timed-out file is not retried in the same run, its worker
+ * moves on to the next file, and the run waits for the stalled call before
+ * it returns.
  */
 const fileTimeoutMs = 10 * 60_000;
 
 /**
  * Keys with a write attempt still running in this process, including
- * attempts that timed out and were abandoned.
+ * attempts that timed out and were abandoned, with that attempt. A run waits
+ * for them before it returns (see `settleAbandonedAttempts`).
  */
-const inFlight = new Set<string>();
+const inFlight = new Map<string, Promise<unknown>>();
+
+/**
+ * Keys that were not parsed or too large, by the version (ETag and
+ * LastModified) that was: later runs in this process (`--watch`) count them
+ * again without downloading or parsing that version again. A PDF Tika timed
+ * out on would otherwise go back to Tika every minute.
+ */
+const unreadable = new Map<
+  string,
+  { version: string; outcome: "not-parsed" | "too-large" }
+>();
 
 class FileTimeoutError extends Error {
   override name = "FileTimeoutError";
@@ -107,8 +118,9 @@ class FileTimeoutError extends Error {
  * deletes documents to match it. `onEvent` hears about every key as it is
  * done; unchanged keys skipped by their ETag are only counted.
  *
- * Throws when `dataSourceName` is not a data source name, or when the bucket
- * can't be listed or Postgres can't be read. Such a failure comes before any
+ * Throws when `dataSourceName` is neither a data source nor a bucket folder
+ * with files to ingest, or when the bucket can't be listed or Postgres can't
+ * be read. Such a failure comes before any
  * document is written, though new data sources may already have been
  * created. Failures of single files are reported, never thrown: one bad file
  * doesn't stop the run.
@@ -177,6 +189,10 @@ export async function runIngest({
     for (const name of existing.keys()) names.add(name);
   } else if (existing.has(dataSourceName)) {
     names.add(dataSourceName);
+  } else if (names.size === 0) {
+    throw new Error(
+      `No data source named ${dataSourceName}, and no files to ingest under ${dataSourceName}/.`,
+    );
   }
 
   const uploads: { dataSource: DataSource; object: SourceFile }[] = [];
@@ -199,6 +215,7 @@ export async function runIngest({
     );
     for (const object of files.values()) {
       const revision = latest.get(object.documentId);
+      const failedBefore = unreadable.get(object.key);
       if (
         !force &&
         revision &&
@@ -206,6 +223,11 @@ export async function runIngest({
         revision.sourceUpdatedAt.getTime() === object.lastModified.getTime()
       ) {
         record({ outcome: "unchanged", key: object.key }, { quiet: true });
+      } else if (!force && failedBefore?.version === versionOf(object)) {
+        record(
+          { outcome: failedBefore.outcome, key: object.key },
+          { quiet: true },
+        );
       } else {
         uploads.push({ dataSource, object });
       }
@@ -219,14 +241,42 @@ export async function runIngest({
     }
   }
 
-  await forEachConcurrently(uploads, concurrency, async (upload) =>
-    record(await ingestFile(upload)),
-  );
+  await forEachConcurrently(uploads, concurrency, async (upload) => {
+    const event = await ingestFile(upload);
+    if (event.outcome === "not-parsed" || event.outcome === "too-large") {
+      unreadable.set(event.key, {
+        version: versionOf(upload.object),
+        outcome: event.outcome,
+      });
+    } else {
+      unreadable.delete(event.key);
+    }
+    record(event);
+  });
   await forEachConcurrently(removals, concurrency, async (removal) =>
     record(await removeDocument(removal)),
   );
 
+  await settleAbandonedAttempts();
   return report;
+}
+
+/** What identifies one version of a bucket object. */
+function versionOf(object: StoredObject): string {
+  return `${object.etag} ${object.lastModified.getTime()}`;
+}
+
+/**
+ * Waits for the attempts that timed out and still run. A run returns only
+ * after its writes have stopped, so a CLI can close the database and the
+ * next `--watch` run doesn't add workers on top of them.
+ */
+export async function settleAbandonedAttempts(): Promise<void> {
+  if (inFlight.size === 0) return;
+  console.warn(
+    `Waiting for ${inFlight.size} attempt(s) that timed out to finish.`,
+  );
+  await Promise.allSettled(inFlight.values());
 }
 
 /** A bucket object that maps to a document Daphne can read. */
@@ -327,8 +377,10 @@ async function ingestFile({
   const { key, documentId } = object;
   // A cap on the file's size spares downloading what the cap on its text
   // would reject anyway. A PDF's text is much smaller than the file.
-  const isPdf = isPdfFileName(documentId);
-  if (object.sizeBytes > (isPdf ? maxPdfBytes : maxDocumentTextBytes)) {
+  const maxBytes = isPdfFileName(documentId)
+    ? maxPdfBytes
+    : maxDocumentTextBytes;
+  if (object.sizeBytes > maxBytes) {
     return {
       outcome: "too-large",
       key,
@@ -338,20 +390,25 @@ async function ingestFile({
 
   try {
     return await withRetries(key, async () => {
-      const fetched = await getObject(key);
+      const fetched = await getObject(key, { maxBytes });
       if (!fetched) {
         // Deleted since the listing: the next run deletes its document.
         return { outcome: "skipped", key, detail: "deleted during the run" };
       }
+      if (!fetched.body) {
+        // Replaced by a larger file since the listing.
+        return {
+          outcome: "too-large",
+          key,
+          detail: `${fetched.object.sizeBytes} bytes`,
+        };
+      }
 
-      const fileName = path.posix.basename(documentId);
-      const parsed: ParseResult = isPdf
-        ? await parsePdf({
-            fileName,
-            bytes: fetched.body,
-            ocrEnabled: dataSource.ocrEnabled,
-          })
-        : parseDocument({ fileName, bytes: fetched.body });
+      const parsed: ParseResult = await parseFile({
+        fileName: path.posix.basename(documentId),
+        bytes: fetched.body,
+        ocrEnabled: dataSource.ocrEnabled,
+      });
       if (parsed.kind !== "parsed") {
         return {
           outcome: "not-parsed",
@@ -432,6 +489,7 @@ async function removeDocument({
  * attempt limited to 10 minutes. Refuses a key whose earlier attempt (from
  * any run in this process) is still running. An embedding failure or a Tika outage
  * (each already retried where it happened) and a timeout are not retried.
+ * The run waits for a timed-out attempt before it returns.
  */
 async function withRetries<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (inFlight.has(key)) {
@@ -439,7 +497,7 @@ async function withRetries<T>(key: string, fn: () => Promise<T>): Promise<T> {
   }
   for (let attempt = 1; ; attempt++) {
     const work = fn();
-    inFlight.add(key);
+    inFlight.set(key, work);
     // Cleared when the attempt settles, even long after a timeout.
     work.then(
       () => inFlight.delete(key),

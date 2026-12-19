@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { Section } from "@/server/core";
 import { parseMarkdown } from "./markdown";
+import { parsePdf } from "./pdf";
 import { parsePlainText } from "./text";
 
 /** What a file says about itself, before core adds its title section. */
@@ -43,9 +44,28 @@ export type ParseResult =
   | { kind: "no-text" };
 
 /**
+ * Turns any supported file into a section tree: PDFs through Tika
+ * (`parsePdf`, which throws `ExtractionError` when Tika can't be reached),
+ * text files through `parseDocument`.
+ */
+export async function parseFile({
+  fileName,
+  bytes,
+  ocrEnabled,
+}: {
+  fileName: string;
+  bytes: Uint8Array;
+  ocrEnabled: boolean;
+}): Promise<ParseResult> {
+  return isPdfFileName(fileName)
+    ? parsePdf({ fileName, bytes, ocrEnabled })
+    : parseDocument({ fileName, bytes });
+}
+
+/**
  * Turns a text file's bytes into a section tree, choosing the parser by the
  * file's extension. Text files must be UTF-8. PDFs are `unsupported-type`
- * here: they need Tika, through `parsePdf`.
+ * here: they need Tika, through `parseFile`.
  */
 export function parseDocument({
   fileName,

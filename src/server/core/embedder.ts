@@ -40,29 +40,37 @@ export function embeddingDimensions(embeddingModel: string): number {
  */
 const batchSize = 128;
 
-/** Attempts per request before giving up, the first one included. */
-const maxAttempts = 6;
+/**
+ * How hard one request tries: attempts (the first included), the longest
+ * wait between attempts that OpenAI may ask for, and each attempt's timeout.
+ * Ingest can wait; a search has a reader waiting, so it gives up within
+ * about a minute (3 × 15 s plus waits of at most 5 s).
+ */
+const retryPolicies = {
+  ingest: { maxAttempts: 6, maxWaitMs: 60_000, requestTimeoutMs: 60_000 },
+  search: { maxAttempts: 3, maxWaitMs: 5_000, requestTimeoutMs: 15_000 },
+};
 
-/** The longest wait between attempts that OpenAI may ask for. */
-const maxWaitMs = 60_000;
-
-const requestTimeoutMs = 60_000;
+type RetryPolicy = (typeof retryPolicies)[keyof typeof retryPolicies];
 
 /**
  * Embeds `texts` with `embeddingModel`, returning one vector per text in the
  * same order. Batches are sent one after another, so a large document waits
  * on rate limits instead of making them worse.
  *
- * Rate limits, server errors and timeouts are retried with a growing wait;
- * any other error fails at once. Errors name the HTTP status and OpenAI's
- * error code only: never the key, and never the texts, which are source text.
+ * Rate limits, server errors and timeouts are retried with a growing wait,
+ * as patiently as `purpose` allows; any other error fails at once. Errors
+ * name the HTTP status and OpenAI's error code only: never the key, and
+ * never the texts, which are source text.
  */
 export async function embedTexts({
   embeddingModel,
   texts,
+  purpose = "ingest",
 }: {
   embeddingModel: string;
   texts: string[];
+  purpose?: keyof typeof retryPolicies;
 }): Promise<number[][]> {
   const dimensions = embeddingDimensions(embeddingModel);
   const vectors: number[][] = [];
@@ -70,11 +78,10 @@ export async function embedTexts({
   for (let start = 0; start < texts.length; start += batchSize) {
     const batch = texts.slice(start, start + batchSize);
     vectors.push(
-      ...(await embedBatchWithRetry({
-        embeddingModel,
-        dimensions,
-        texts: batch,
-      })),
+      ...(await embedBatchWithRetry(
+        { embeddingModel, dimensions, texts: batch },
+        retryPolicies[purpose],
+      )),
     );
   }
 
@@ -86,9 +93,12 @@ type Attempt =
   | { kind: "retry"; reason: string; waitAtLeastMs: number }
   | { kind: "failed"; reason: string };
 
-async function embedBatchWithRetry(request: EmbeddingRequest) {
+async function embedBatchWithRetry(
+  request: EmbeddingRequest,
+  { maxAttempts, maxWaitMs, requestTimeoutMs }: RetryPolicy,
+) {
   for (let attempt = 1; ; attempt++) {
-    const outcome = await embedBatch(request);
+    const outcome = await embedBatch(request, requestTimeoutMs);
 
     if (outcome.kind === "embedded") {
       return outcome.vectors;
@@ -100,8 +110,8 @@ async function embedBatchWithRetry(request: EmbeddingRequest) {
       );
     }
 
-    // A wait longer than a minute means a long-window limit (e.g. per day):
-    // no caller waits that long, so fail now and let a later run retry.
+    // A wait longer than the caller allows (for ingest a minute: a
+    // long-window limit, e.g. per day) fails now; a later run retries.
     if (outcome.waitAtLeastMs > maxWaitMs) {
       throw new EmbeddingError(
         `Embedding refused: ${outcome.reason}; OpenAI asks to wait ${Math.ceil(outcome.waitAtLeastMs / 1000)} s.`,
@@ -126,11 +136,10 @@ type EmbeddingRequest = {
   texts: string[];
 };
 
-async function embedBatch({
-  embeddingModel,
-  dimensions,
-  texts,
-}: EmbeddingRequest): Promise<Attempt> {
+async function embedBatch(
+  { embeddingModel, dimensions, texts }: EmbeddingRequest,
+  requestTimeoutMs: number,
+): Promise<Attempt> {
   // Read outside the `try` below, so a missing key fails at once instead of
   // being retried as a network error.
   const apiKey = openAiApiKey(process.env.OPENAI_API_KEY);

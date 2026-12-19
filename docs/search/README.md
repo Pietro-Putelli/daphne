@@ -25,7 +25,11 @@ Authorization: Bearer $DAPHNE_API_TOKEN
 Each hit: `score`, `dataSource`, `documentId`, `revisionId`, `title`,
 `parents`, `tags`, `sourceUpdatedAt`, `chunkIndex`, `text`. `topK` is 1 to
 1024 (default 16). Folder ids end in `/` (`--under runbooks` means
-`runbooks/`). An empty `in` list matches nothing.
+`runbooks/`): the API takes `parents` values as they are, and `runbooks`
+without the `/` matches a document or data source of that name, not the
+folder. An empty `in` list matches nothing. The query is embedded with
+search's own retries (3 attempts of at most 15 s), so a search fails within
+about a minute rather than waiting out a rate limit.
 
 **Limits per request:** `dataSources` is required, 1 to 100 names
 (duplicates ignored); at most 100 values per `in`/`not` list; a query of at
