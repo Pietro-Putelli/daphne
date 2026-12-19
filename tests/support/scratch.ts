@@ -2,16 +2,20 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import {
   countChunksByDocument,
+  createDataSource,
+  defaultEmbeddingModel,
   deleteChunkPoints,
   findDataSource,
   listLatestRevisions,
+  type DataSource,
 } from "@/server/documents";
 import { getDb } from "@/server/db";
 import { deleteObject, listObjects, putObject } from "@/server/storage";
 
-// Scratch data sources for the end-to-end test: each is a top-level folder of
-// the real source bucket and a row in Postgres, named `scratch-e2e-…` so the
-// cleanup can't touch anything else.
+// Scratch data sources for tests, named so the cleanup can't touch anything
+// else: `scratch-e2e-…` for the end-to-end test, each a top-level folder of
+// the real source bucket and a row in Postgres, and `scratch-it-…` for the
+// integration tests, a row in Postgres only.
 
 export const sampleDocs = path.join(import.meta.dir, "../../dev/sample-docs");
 
@@ -19,8 +23,21 @@ export function scratchName(suffix: string): string {
   return `scratch-e2e-${crypto.randomUUID().slice(0, 8)}-${suffix}`;
 }
 
+/**
+ * Creates a `scratch-it-…` data source straight in Postgres, with no bucket
+ * folder. Remove it with `removeScratchDataSource`, in an `afterAll`.
+ */
+export async function createScratchDataSource(
+  suffix: string,
+): Promise<DataSource> {
+  const name = `scratch-it-${crypto.randomUUID().slice(0, 8)}-${suffix}`;
+  assertScratch(name);
+
+  return createDataSource({ name, embeddingModel: defaultEmbeddingModel });
+}
+
 function assertScratch(name: string) {
-  if (!/^scratch-e2e-[0-9a-f]{8}-[a-z]+$/.test(name)) {
+  if (!/^scratch-(e2e|it)-[0-9a-f]{8}-[a-z]+$/.test(name)) {
     throw new Error(`Refusing to touch non-scratch data source ${name}.`);
   }
 }
@@ -58,13 +75,24 @@ export async function seed({
   return keys;
 }
 
-/** Deletes the scratch data source's objects, chunks and rows. */
+/** Deletes the scratch data source's bucket objects, chunks and rows. */
 export async function removeScratch(name: string): Promise<void> {
   assertScratch(name);
 
   for await (const object of listObjects({ prefix: `${name}/` })) {
     await deleteObject(object.key);
   }
+
+  await removeScratchDataSource(name);
+}
+
+/**
+ * Deletes the scratch data source's chunks and rows, documents' points
+ * without a row included. Needs no bucket; does nothing when the data
+ * source doesn't exist.
+ */
+export async function removeScratchDataSource(name: string): Promise<void> {
+  assertScratch(name);
 
   const dataSource = await findDataSource(name);
   if (!dataSource) return;
