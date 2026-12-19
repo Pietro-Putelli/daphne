@@ -367,12 +367,22 @@ other folders can leave one result, or none.
   More code for a gap of seconds.
 - **Writes wait** until Qdrant has applied them (`wait: true`).
 - **Code:** `upsertDocument` and `deleteDocument` in
-  `src/server/core/writes.ts`. Same text and metadata: nothing is written.
-  Same text, other tags, folders or update time: the payload is updated in
-  place, without re-embedding. Both shortcuts first check that Qdrant holds
-  exactly the chunks the text splits into: a write or delete that crashed
-  after touching Qdrant can leave other chunks, or none, behind a row whose
-  hashes still match, and the full write repairs it.
+  `src/server/core/writes.ts`.
+- **Three outcomes:**
+  1. Same text and metadata: nothing is written.
+  2. Same text, other tags, folders or update time: the payload is updated
+     in place, without re-embedding; the new row copies `chunk_count`.
+  3. New text: the full write above; the new row's `chunk_count` is the
+     number of points written.
+
+  Both shortcuts first check that Qdrant holds exactly the chunks the text
+  splits into: a write or delete that crashed after touching Qdrant can
+  leave other chunks, or none, behind a row whose hashes still match, and
+  the full write repairs it.
+
+- **`chunk_count`** lets [`reconcile`](#repair) find documents whose points
+  were lost after their row was written (a Qdrant restore, a manual
+  delete). Ingest alone never notices: the file's ETag is unchanged.
 
 ### Deleting a document
 

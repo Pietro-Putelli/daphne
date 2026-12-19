@@ -37,6 +37,10 @@ export type DocumentRevision = {
   metadataHash: string;
   s3Etag: string;
   textSize: number;
+  /**
+   * Qdrant points written for this revision (copied when only metadata
+   * changed). `reconcile` compares it with Qdrant to find lost points.
+   */
   chunkCount: number;
   status: DocumentRevisionStatus;
   createdAt: Date;

@@ -87,6 +87,9 @@ export type UpsertResult =
  * hashes still match; the full path then rewrites them (reusing whatever
  * vectors survived), so calling again always converges.
  *
+ * Qdrant is always written before Postgres: a crash in between leaves the old
+ * row latest, and the next call redoes the write.
+ *
  * Throws on an invalid document id, an empty title or a data source whose
  * model Daphne doesn't know: those are bugs in the caller, not in the file.
  */
