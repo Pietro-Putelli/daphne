@@ -164,16 +164,8 @@ export function parseSearchRequest(
         const value = time[bound];
         if (value === undefined) continue;
 
-        // ISO 8601 with a zone, so no bound depends on the server's zone.
-        const date =
-          typeof value === "string" &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(
-            value,
-          )
-            ? new Date(value)
-            : null;
-
-        if (!date || Number.isNaN(date.getTime())) {
+        const date = parseZonedTime(value);
+        if (!date) {
           return {
             invalid: `filter.sourceUpdatedAt.${bound} must be an ISO 8601 time with a zone`,
           };
@@ -187,6 +179,27 @@ export function parseSearchRequest(
   }
 
   return { query, dataSources, topK, filter: parsedFilter };
+}
+
+/**
+ * An ISO 8601 time with a zone, so no bound depends on the server's zone, or
+ * null. `Date` rolls an impossible day over (Feb 30 becomes Mar 2), so the
+ * day is checked against its month.
+ */
+function parseZonedTime(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(
+      value,
+    );
+  if (!match) return null;
+
+  const [year, month, day] = match.slice(1, 4).map(Number);
+  const calendarDay = new Date(Date.UTC(year, month - 1, day));
+  if (calendarDay.getUTCMonth() !== month - 1) return null;
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
