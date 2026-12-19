@@ -101,7 +101,47 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 `src/server/init-qdrant.ts` (`bun run qdrant:init`).
 
 Each chunk is one point: its vector, its text, and the fields search filters
-on.
+on. How chunks, points, the payload index and the HNSW graph relate:
+
+```
+ Document  runbooks/failover.md        (data source: engineering-handbook)
+     │ split into chunks
+     ▼
+ ┌─────────┐ ┌─────────┐ ┌─────────┐
+ │ chunk 1 │ │ chunk 2 │ │ chunk 3 │   pieces of text, ≤ 512 tokens by default
+ └────┬────┘ └─────────┘ └─────────┘
+      │ embed (OpenAI) → one vector per chunk
+      ▼
+ ┌─────────────────────────────────────────────────┐
+ │ Point P1          (one point = one chunk)       │
+ │   vector : [0.12, -0.03, …]   1536 numbers      │
+ │   payload: text, document_id, data_source_uid,  │
+ │            parents, tags                        │
+ └─────────────────────────────────────────────────┘
+   chunks 2 and 3 become P2 and P3 the same way
+
+ Collection  chunks_text-embedding-3-large_1536
+ holds every point, from every data source, and two kinds of index:
+
+ PAYLOAD INDEX (reads the payload)    HNSW GRAPH (reads the vectors)
+ "which points have this value?"      "which points are close to this one?"
+
+ data_source_uid                      one graph per big data source:
+   handbook  → P1 P2 P3 P7 …            handbook:   P1 ─── P2
+   decisions → P4 P5                                 │  ╲   │
+ parents                                             P7 ─── P3
+   runbooks/ → P1 P2 P3                 decisions: too small, no graph
+
+ SEARCH  "how do we fail over?" in handbook
+   1. embed the question             → query vector Q
+   2. payload index                  → allowed points: handbook's
+   3. big data source: walk its graph toward Q
+      small one:       compare Q with each allowed point
+   4. take the top k points          → their payload text is the result
+```
+
+The payload index says which points are allowed; the graph finds the closest
+of them fast. The sections below explain each part.
 
 ### Qdrant as the vector store
 
