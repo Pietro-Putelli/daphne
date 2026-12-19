@@ -16,7 +16,7 @@ the work.
 
 ## Postgres
 
-**Code:** `src/server/db/migrations/`, `src/server/db/migrate.ts`,
+**Code:** `src/server/db/migrations/`, `src/server/db/migrate.ts`, `cli/db-migrate.ts`,
 `src/server/documents/data-sources.ts`, `revisions.ts`.
 
 Two tables: `data_sources` (one per top-level folder of the bucket) and
@@ -98,7 +98,7 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 ## Qdrant
 
 **Code:** `src/server/documents/vectors.ts` (the only access to Qdrant),
-`src/server/documents/init-qdrant.ts` (`bun run qdrant:init`).
+`cli/qdrant-init.ts` (`bun run qdrant:init`).
 
 Each chunk is one point: its vector, its text, and the fields search filters
 on. How chunks, points, the payload index and the HNSW graph relate:
@@ -429,7 +429,7 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
 - **Prevention first:** writes go Qdrant → Postgres, and
   every step is idempotent, so re-running ingest repairs most failures.
-  **Code:** `src/server/ingest/repair.ts`, `src/server/ingest/repair-cli.ts`.
+  **Code:** `src/server/ingest/repair.ts`, `cli/repair.ts`.
 
 - **`bun run reconcile [--data-source X]`:** deletes chunks whose document
   has no latest revision (each re-checked right before deleting) and

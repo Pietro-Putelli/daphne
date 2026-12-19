@@ -12,17 +12,18 @@ Group code by what changes together, and hide each decision that is likely to ch
 Answer in order and stop at the first match:
 
 1. **Routing or rendering** (a page, a layout, a Route Handler, a server action) goes in `src/app/`. Keep it thin: read and parse the input, call one server function, and map the result to a response. Logic, SQL, and access checks never live here.
-2. **UI used by one route** goes next to that route in a private `_components/` folder. Move it to `src/components/` only when a second route uses it.
-3. **Server logic** goes in the domain module that owns the behavior: `src/server/<module>/`. A module is a product area, such as access, sources, retrieval, or guidance. It is not a technical layer.
-4. **Shared infrastructure** with no domain behavior, such as `db.ts` and `env.ts`, stays at the root of `src/server/`.
-5. **No owner fits.** Add a module only when its first code lands and it has behavior of its own. Otherwise, put the code in the module whose changes would force changes to it.
+2. **A command run from the terminal** (a `bun run` script) goes in `cli/`, and one used only in development goes in `cli/dev/`. Like a Route Handler, it stays thin: parse the arguments, call a module's public entry, print the result. It may read settings through `@/server/env` and close the database connection.
+3. **UI used by one route** goes next to that route in a private `_components/` folder. Move it to `src/components/` only when a second route uses it.
+4. **Server logic** goes in the domain module that owns the behavior: `src/server/<module>/`. A module is a product area, such as access, sources, retrieval, or guidance. It is not a technical layer.
+5. **Shared infrastructure** with no domain behavior, such as `db.ts` and `env.ts`, stays at the root of `src/server/`.
+6. **No owner fits.** Add a module only when its first code lands and it has behavior of its own. Otherwise, put the code in the module whose changes would force changes to it.
 
 Never create `utils/`, `common/`, `helpers/`, `services/`, `repositories/`, or `controllers/` folders. They group code by kind, so one feature change spreads across all of them.
 
 ## Module rules
 
 - **One public entry.** Each module exports its API by name from `index.ts`, with no `export *`. Code outside the module imports `@/server/<module>`, never a file inside it. Files inside a module import each other freely.
-- **Server only.** Only `src/server/` reads `process.env` or touches the database. Once client components exist, start each module's entry with `import "server-only"`, so the build fails if one is bundled for the browser. Until then, leave it out: it has nothing to protect, and it makes scripts run with plain `bun`, such as the ingest worker and seed scripts, fail on import.
+- **Server only.** Only `src/server/` and the commands in `cli/` read `process.env` or touch the database. Once client components exist, start each module's entry with `import "server-only"`, so the build fails if one is bundled for the browser. Until then, leave it out: it has nothing to protect, and it makes scripts run with plain `bun`, such as the ingest worker and seed scripts, fail on import.
 - **Dependencies form a one-way graph.** `access` depends on nothing in Daphne. Other modules may call `access`. No import cycles. If two modules need each other, move the shared part down into one of them, or merge them.
 - **Access is decided in one place.** Every read of source text goes through the access module's query helpers, so the check happens in SQL before the rows leave the database. See `REVIEW.md`.
 

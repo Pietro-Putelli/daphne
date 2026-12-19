@@ -13,7 +13,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { headObject, putObject } from "@/server/storage";
 
-const sampleDocsDir = path.join(import.meta.dir, "sample-docs");
+const sampleDocsDir = path.join(import.meta.dir, "../../dev/sample-docs");
 
 // Bun reports Markdown as "text/markdown" with no charset, and the sample
 // text files are all UTF-8.

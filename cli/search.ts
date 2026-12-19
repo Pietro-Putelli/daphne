@@ -8,7 +8,7 @@
 // tags. Prints each hit's score, document, title and text.
 import { parseArgs } from "node:util";
 import { getDb } from "@/server/db";
-import { runSearch } from "./index";
+import { runSearch } from "@/server/retrieval";
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),

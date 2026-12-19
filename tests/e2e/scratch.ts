@@ -78,15 +78,12 @@ export async function ingestAndKillAfterFirstDocument(
   name: string,
 ): Promise<string> {
   assertScratch(name);
-  const proc = Bun.spawn(
-    ["bun", "src/server/ingest/cli.ts", "--data-source", name],
-    {
-      cwd: path.join(import.meta.dir, "../.."),
-      stdout: "pipe",
-      stderr: "ignore",
-      env: { ...process.env, INGEST_CONCURRENCY: "1" },
-    },
-  );
+  const proc = Bun.spawn(["bun", "cli/ingest.ts", "--data-source", name], {
+    cwd: path.join(import.meta.dir, "../.."),
+    stdout: "pipe",
+    stderr: "ignore",
+    env: { ...process.env, INGEST_CONCURRENCY: "1" },
+  });
   const decoder = new TextDecoder();
   let output = "";
   const reader = proc.stdout.getReader();

@@ -3,7 +3,7 @@ import path from "node:path";
 import { getDb } from "@/server/db";
 
 // Applies the SQL files in src/server/db/migrations/ in name order
-// (`bun run db:migrate`). Each file runs once, in its own transaction, and is
+// (`bun run db:migrate`, from cli/db-migrate.ts). Each file runs once, in its own transaction, and is
 // recorded in schema_migrations by file name: never rename or edit a file once
 // it has been applied anywhere; add a new one instead. There are no down
 // migrations.
@@ -43,14 +43,4 @@ export async function migrateDatabase(): Promise<string[]> {
     if (wasApplied) applied.push(name);
   }
   return applied;
-}
-
-if (import.meta.main) {
-  const applied = await migrateDatabase();
-  console.log(
-    applied.length === 0
-      ? "Database is up to date."
-      : `Applied ${applied.join(", ")}.`,
-  );
-  await getDb().close();
 }

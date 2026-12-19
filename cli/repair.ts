@@ -7,7 +7,7 @@
 //                                             splitter change
 //   bun run stats [--data-source <name>]      documents and chunks per data source
 //
-// Run them with no ingest running (see ingest/repair.ts). Exit code 1 when
+// Run them with no ingest running (see src/server/ingest/repair.ts). Exit code 1 when
 // something couldn't be repaired.
 import { parseArgs } from "node:util";
 import { getDb } from "@/server/db";
@@ -18,7 +18,7 @@ import {
   formatIngestEvent,
   reconcile,
   runIngest,
-} from "./index";
+} from "@/server/ingest";
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),

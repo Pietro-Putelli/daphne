@@ -4,7 +4,7 @@
 // Prints one line per file that changed, was skipped or failed, then the
 // counts. Exits with code 1 when any file failed. `--watch` runs again every
 // 60 seconds until stopped, also after a run that failed as a whole. Run one
-// ingest at a time: see ingest/run.ts.
+// ingest at a time: see src/server/ingest/run.ts.
 import { parseArgs } from "node:util";
 import { getDb } from "@/server/db";
 import { ingestConcurrency, tikaUrl } from "@/server/env";
@@ -13,7 +13,7 @@ import {
   formatIngestEvent,
   runIngest,
   type IngestReport,
-} from "./index";
+} from "@/server/ingest";
 
 const watchIntervalMs = 60_000;
 
