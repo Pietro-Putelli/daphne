@@ -43,6 +43,9 @@ const batchSize = 128;
 /** Attempts per request before giving up, the first one included. */
 const maxAttempts = 6;
 
+/** The longest wait between attempts that OpenAI may ask for. */
+const maxWaitMs = 60_000;
+
 const requestTimeoutMs = 60_000;
 
 /**
@@ -97,11 +100,18 @@ async function embedBatchWithRetry(request: EmbeddingRequest) {
       );
     }
 
-    // 0.5 s, 1 s, 2 s, ...: about 15 s over all attempts, unless OpenAI asks
-    // for longer (a rate limit says when it resets), capped at a minute.
-    const waitMs = Math.min(
-      Math.max(500 * 2 ** (attempt - 1), outcome.waitAtLeastMs),
-      60_000,
+    // A wait longer than a minute means a long-window limit (e.g. per day):
+    // no caller waits that long, so fail now and let a later run retry.
+    if (outcome.waitAtLeastMs > maxWaitMs) {
+      throw new EmbeddingError(
+        `Embedding refused: ${outcome.reason}; OpenAI asks to wait ${Math.ceil(outcome.waitAtLeastMs / 1000)} s.`,
+      );
+    }
+
+    // 0.5 s, 1 s, 2 s, ..., or as long as OpenAI asks, plus jitter.
+    const backoffMs = 500 * 2 ** (attempt - 1);
+    const waitMs = Math.round(
+      Math.max(backoffMs, outcome.waitAtLeastMs) + Math.random() * backoffMs,
     );
     console.warn(
       `Embedding attempt ${attempt} failed (${outcome.reason}); retrying in ${waitMs} ms.`,

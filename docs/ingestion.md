@@ -296,12 +296,16 @@ the chunk's position in its document (0, 1, 2…), not a byte offset.
 
 ### Batches with retry
 
-Chunks are embedded in batches of 128 (128 × 512 tokens is far under the
-API's per-request limit), one batch at a time. Rate limits, server errors and
-timeouts are retried up to six attempts, waiting 0.5 s, then doubling, or as
-long as the response's `retry-after` asks; an exhausted quota and other
-errors fail at once. Errors name the status and OpenAI's error code, never
-the key or the text.
+Chunks are embedded in batches of 128 (128 × 2,048 tokens, the largest chunk
+size, stays under the API's 300,000-token per-request limit), one batch at a
+time. Rate limits, server errors and timeouts are retried up to six attempts.
+Each retry waits as long as the response's `retry-after` asks; with no
+`retry-after`, 0.5 s, doubling each time. A random extra of up to one step
+(jitter) keeps callers refused together from retrying together. A
+`retry-after` over 60 s (a long-window limit, such as a daily one) fails at
+once: ingest retries the file on its next run, and search returns an error
+instead of hanging. An exhausted quota and other errors also fail at once. Errors name the status and OpenAI's
+error code, never the key or the text.
 
 ### Embedding cache
 
