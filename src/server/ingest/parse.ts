@@ -85,6 +85,7 @@ export function parseDocument({
   } catch {
     return { kind: "invalid-encoding" };
   }
+
   text = text.replace(/\r\n?/g, "\n");
 
   return extension === ".txt"

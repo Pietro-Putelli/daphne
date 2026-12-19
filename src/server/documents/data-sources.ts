@@ -89,6 +89,7 @@ export async function findDataSources(
   `;
   const dataSources: DataSource[] = rows.map(parseDataSource);
   const found = new Set(dataSources.map((dataSource) => dataSource.name));
+
   return {
     dataSources,
     missing: names.filter((name) => !found.has(name)),

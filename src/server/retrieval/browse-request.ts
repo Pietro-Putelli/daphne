@@ -60,6 +60,7 @@ export async function runBrowse(
       reason: `dataSource must name 1 to ${limits.dataSources} data sources`,
     };
   }
+
   const limitParam = params.get("limit");
   const limit = limitParam === null ? defaultBrowseLimit : Number(limitParam);
   if (!Number.isInteger(limit) || limit < 1 || limit > maxBrowseLimit) {
@@ -68,6 +69,7 @@ export async function runBrowse(
       reason: `limit must be a whole number from 1 to ${maxBrowseLimit}`,
     };
   }
+
   const title = params.get("title") ?? undefined;
   const tagsParam = params.get("tags");
   const tags =
@@ -90,6 +92,7 @@ export async function runBrowse(
       reason: `parameter values hold at most ${limits.valueCharacters} characters`,
     };
   }
+
   for (const [name, value] of [
     ["folder", folder],
     ["under", under],
@@ -101,6 +104,7 @@ export async function runBrowse(
       };
     }
   }
+
   if (tags?.length === 0) {
     return { kind: "invalid", reason: "tags must name at least one tag" };
   }
@@ -130,6 +134,7 @@ export async function runBrowse(
   if (missing.length > 0) {
     return { kind: "unknown-data-sources", names: missing };
   }
+
   const view = viewFor(dataSources);
 
   if (finding) {
@@ -142,12 +147,14 @@ export async function runBrowse(
     });
     return { kind: "found", documents: documents.map(view) };
   }
+
   const listing = await listFolder({
     dataSource: dataSources[0],
     folder,
     limit,
     after,
   });
+
   return {
     kind: "folder",
     folders: listing.folders,

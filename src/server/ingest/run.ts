@@ -148,6 +148,7 @@ export async function runIngest({
       `Invalid data source name ${JSON.stringify(dataSourceName)}.`,
     );
   }
+
   const report: IngestReport = {
     // Every outcome starts at 0; `satisfies` fails the build if one is
     // missing.
@@ -184,6 +185,7 @@ export async function runIngest({
       dataSource,
     ]),
   );
+
   const names = new Set(listed.keys());
   if (dataSourceName === undefined) {
     for (const name of existing.keys()) names.add(name);
@@ -203,6 +205,7 @@ export async function runIngest({
     // A folder with no supported file left and no data source yet has
     // nothing to create or delete.
     if (!known && files.size === 0) continue;
+
     const dataSource =
       known ??
       (await createDataSource({ name, embeddingModel: defaultEmbeddingModel }));
@@ -213,6 +216,7 @@ export async function runIngest({
         revision,
       ]),
     );
+
     for (const object of files.values()) {
       const revision = latest.get(object.documentId);
       const failedBefore = unreadable.get(object.key);
@@ -232,8 +236,10 @@ export async function runIngest({
         uploads.push({ dataSource, object });
       }
     }
+
     for (const documentId of latest.keys()) {
       if (files.has(documentId)) continue;
+
       // Still in the bucket, but skipped above (now hidden, or a type
       // Daphne no longer reads): it is no longer a document.
       const stillListed = listedKeys.has(`${name}/${documentId}`);
@@ -251,8 +257,10 @@ export async function runIngest({
     } else {
       unreadable.delete(event.key);
     }
+
     record(event);
   });
+
   await forEachConcurrently(removals, concurrency, async (removal) =>
     record(await removeDocument(removal)),
   );
@@ -273,6 +281,7 @@ function versionOf(object: StoredObject): string {
  */
 export async function settleAbandonedAttempts(): Promise<void> {
   if (inFlight.size === 0) return;
+
   console.warn(
     `Waiting for ${inFlight.size} attempt(s) that timed out to finish.`,
   );
@@ -321,6 +330,7 @@ async function listSourceFiles({
       skip("not inside a data source folder");
       continue;
     }
+
     const name = key.slice(0, slash);
     const documentId = key.slice(slash + 1);
     if (key.split("/").some((segment) => segment.startsWith("."))) {
@@ -357,6 +367,7 @@ export async function reingestDocument({
   } catch (error) {
     return { outcome: "failed", key, detail: errorMessage(error) };
   }
+
   if (!object) {
     return {
       outcome: "skipped",
@@ -364,6 +375,7 @@ export async function reingestDocument({
       detail: "not in the bucket; the next ingest deletes it",
     };
   }
+
   return ingestFile({ dataSource, object: { ...object, documentId } });
 }
 
@@ -375,6 +387,7 @@ async function ingestFile({
   object: SourceFile;
 }): Promise<IngestEvent> {
   const { key, documentId } = object;
+
   // A cap on the file's size spares downloading what the cap on its text
   // would reject anyway. A PDF's text is much smaller than the file.
   const maxBytes = isPdfFileName(documentId)
@@ -428,6 +441,7 @@ async function ingestFile({
           s3Etag: fetched.object.etag,
         },
       });
+
       switch (result.kind) {
         case "created":
         case "updated":
@@ -476,6 +490,7 @@ async function removeDocument({
       if (!stillListed && (await headObject(key))) {
         return { outcome: "skipped", key, detail: "created during the run" };
       }
+
       await deleteDocument({ dataSource, documentId });
       return { outcome: "deleted", key };
     });
@@ -495,14 +510,17 @@ async function withRetries<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (inFlight.has(key)) {
     throw new Error("an earlier attempt at this file is still running");
   }
+
   for (let attempt = 1; ; attempt++) {
     const work = fn();
     inFlight.set(key, work);
+
     // Cleared when the attempt settles, even long after a timeout.
     work.then(
       () => inFlight.delete(key),
       () => inFlight.delete(key),
     );
+
     try {
       return await withTimeout(work);
     } catch (error) {
@@ -512,6 +530,7 @@ async function withRetries<T>(key: string, fn: () => Promise<T>): Promise<T> {
         error instanceof FileTimeoutError
       );
       if (!retryable || attempt === attemptsPerFile) throw error;
+
       await Bun.sleep(1000 * attempt ** 2);
     }
   }
@@ -525,6 +544,7 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T> {
       fileTimeoutMs,
     );
   });
+
   try {
     return await Promise.race([promise, timeout]);
   } finally {
@@ -542,6 +562,7 @@ async function forEachConcurrently<T>(
   const worker = async () => {
     while (next < items.length) await fn(items[next++]);
   };
+
   await Promise.all(
     Array.from({ length: Math.min(concurrency, items.length) }, worker),
   );

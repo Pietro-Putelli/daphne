@@ -30,6 +30,7 @@ export function embeddingDimensions(embeddingModel: string): number {
   if (!model) {
     throw new Error(`Unknown embedding model ${embeddingModel}.`);
   }
+
   return model.dimensions;
 }
 
@@ -123,6 +124,7 @@ async function embedBatchWithRetry(
     const waitMs = Math.round(
       Math.max(backoffMs, outcome.waitAtLeastMs) + Math.random() * backoffMs,
     );
+
     console.warn(
       `Embedding attempt ${attempt} failed (${outcome.reason}); retrying in ${waitMs} ms.`,
     );
@@ -143,6 +145,7 @@ async function embedBatch(
   // Read outside the `try` below, so a missing key fails at once instead of
   // being retried as a network error.
   const apiKey = openAiApiKey(process.env.OPENAI_API_KEY);
+
   let response: Response;
   try {
     response = await fetch("https://api.openai.com/v1/embeddings", {
@@ -168,6 +171,7 @@ async function embedBatch(
   if (!response.ok) {
     const code = await errorCode(response);
     const reason = `HTTP ${response.status}${code ? ` ${code}` : ""}`;
+
     // An exhausted quota also answers 429, but waiting doesn't refill it.
     const retryable =
       (response.status === 429 && code !== "insufficient_quota") ||
@@ -189,6 +193,7 @@ async function embedBatch(
       waitAtLeastMs: 0,
     };
   }
+
   return {
     kind: "embedded",
     vectors: parseEmbeddings(body, texts.length, dimensions),
@@ -202,6 +207,7 @@ async function errorCode(response: Response): Promise<string | null> {
     if (typeof body !== "object" || body === null || !("error" in body)) {
       return null;
     }
+
     const { error } = body;
     if (typeof error !== "object" || error === null) {
       return null;
@@ -223,6 +229,7 @@ async function errorCode(response: Response): Promise<string | null> {
 function retryAfterMs(response: Response): number {
   const milliseconds = Number(response.headers.get("retry-after-ms"));
   if (Number.isFinite(milliseconds) && milliseconds > 0) return milliseconds;
+
   const seconds = Number(response.headers.get("retry-after"));
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
 }
@@ -261,6 +268,7 @@ function parseEmbeddings(
     ) {
       throw new Error("Unexpected embedding in the response.");
     }
+
     vectors[index] = embedding;
   }
 

@@ -63,6 +63,7 @@ export async function reconcile({
 
     for (const documentId of counts.keys()) {
       if (latest.has(documentId)) continue;
+
       // Checked again right before deleting, as a document may have been
       // recorded since the listing.
       const current = await findLatestRevision({
@@ -70,6 +71,7 @@ export async function reconcile({
         documentId,
       });
       if (current) continue;
+
       await deleteChunkPoints({ dataSource, filter: { documentId } });
       report.orphansDeleted.push(documentId);
     }
@@ -78,12 +80,15 @@ export async function reconcile({
       if ((counts.get(revision.documentId) ?? 0) === revision.chunkCount) {
         continue;
       }
+
       report.rewritten.push(
         await reingestDocument({ dataSource, documentId: revision.documentId }),
       );
     }
+
     reports.push(report);
   }
+
   await settleAbandonedAttempts();
   return reports;
 }
@@ -117,6 +122,7 @@ export async function collectStats({
       revisions.map((r) => [r.documentId, r.chunkCount]),
     );
     const documentIds = new Set([...expected.keys(), ...counts.keys()]);
+
     stats.push({
       dataSource: dataSource.name,
       documents: revisions.length,
@@ -127,6 +133,7 @@ export async function collectStats({
       ).length,
     });
   }
+
   return stats;
 }
 

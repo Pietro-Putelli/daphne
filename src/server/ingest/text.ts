@@ -30,6 +30,7 @@ export function parsePlainText({
       sections: [],
     })),
   };
+
   return {
     kind: "parsed",
     document: {

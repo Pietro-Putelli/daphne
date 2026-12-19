@@ -74,6 +74,7 @@ export async function recordRevision(
         AND document_id = ${revision.documentId}
         AND status = 'latest'
     `;
+
     const [row] = await tx`
       INSERT INTO documents (
         data_source_id, document_id, title, mime_type, parents, tags,
@@ -88,6 +89,7 @@ export async function recordRevision(
       )
       RETURNING *
     `;
+
     return parseDocumentRevision(row);
   });
 }
@@ -116,6 +118,7 @@ export async function findLatestRevisions(
   documents: { dataSourceId: DataSourceId; documentId: string }[],
 ): Promise<DocumentRevision[]> {
   if (documents.length === 0) return [];
+
   const rows = await getDb()`
     SELECT d.* FROM documents d
     JOIN unnest(
@@ -205,6 +208,7 @@ export function documentParents({
   for (let depth = segments.length - 1; depth > 0; depth--) {
     folders.push(`${segments.slice(0, depth).join("/")}/`);
   }
+
   return [documentId, ...folders, dataSourceName];
 }
 

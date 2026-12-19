@@ -49,12 +49,14 @@ export function parseMarkdown({
   let open = [{ depth: 0, section: content }];
   for (const node of tree.children) {
     if (node.type === "yaml" || isTitleHeading(node)) continue;
+
     // Each block is written back as Markdown; "-" bullets keep the chunk text
     // closer to how most sources write lists (the default is "*").
     const markdown = toMarkdown(node, {
       bullet: "-",
       extensions: [gfmToMarkdown()],
     });
+
     if (node.type === "heading" && node.depth <= 2) {
       open = open.filter((entry) => entry.depth < node.depth);
       const section: Section = {
@@ -72,6 +74,7 @@ export function parseMarkdown({
       });
     }
   }
+
   if (content.sections.length === 0) return { kind: "empty" };
 
   return {
@@ -105,6 +108,7 @@ function parseFrontMatter(yaml: string): FrontMatter {
     // and must not reach logs.
     return { kind: "invalid", reason: "YAML does not parse" };
   }
+
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return { kind: "invalid", reason: "front matter is not a set of keys" };
   }
@@ -120,6 +124,7 @@ function parseFrontMatter(yaml: string): FrontMatter {
   if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")) {
     return { kind: "invalid", reason: "tags must be a list of text" };
   }
+
   return {
     kind: "valid",
     title: title ?? null,

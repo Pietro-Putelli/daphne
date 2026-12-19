@@ -53,6 +53,7 @@ export async function runSearch(
       reason: `query must be at most ${searchLimits.queryCharacters} characters`,
     };
   }
+
   const names = [...new Set(request.dataSources)];
   if (names.length === 0 || names.length > searchLimits.dataSources) {
     return {
@@ -60,6 +61,7 @@ export async function runSearch(
       reason: `dataSources must name 1 to ${searchLimits.dataSources} data sources`,
     };
   }
+
   for (const list of [
     request.filter?.parents?.in,
     request.filter?.parents?.not,
@@ -73,6 +75,7 @@ export async function runSearch(
       };
     }
   }
+
   const topK = request.topK ?? defaultTopK;
   if (!Number.isInteger(topK) || topK < 1 || topK > maxSearchTopK) {
     return {
@@ -85,6 +88,7 @@ export async function runSearch(
   if (missing.length > 0) {
     return { kind: "unknown-data-sources", names: missing };
   }
+
   // Characters don't bound tokens (an emoji can take several): count them
   // with each model's own tokenizer, so a long query is the caller's error,
   // not a failed embedding call.
@@ -117,6 +121,7 @@ export function parseSearchRequest(
   body: unknown,
 ): SearchRequest | { invalid: string } {
   if (!isRecord(body)) return { invalid: "the body must be a JSON object" };
+
   const { query, dataSources, topK, filter } = body;
   if (typeof query !== "string") return { invalid: "query must be text" };
   if (!isStringList(dataSources)) {
@@ -129,12 +134,14 @@ export function parseSearchRequest(
   const parsedFilter: SearchFilter = {};
   if (filter !== undefined) {
     if (!isRecord(filter)) return { invalid: "filter must be an object" };
+
     for (const key of ["parents", "tags"] as const) {
       const value = filter[key];
       if (value === undefined) continue;
       if (!isRecord(value)) {
         return { invalid: `filter.${key} must be an object` };
       }
+
       const { in: inList, not: notList } = value;
       if (
         (inList !== undefined && !isStringList(inList)) ||
@@ -142,17 +149,21 @@ export function parseSearchRequest(
       ) {
         return { invalid: `filter.${key}.in and .not must be lists of text` };
       }
+
       parsedFilter[key] = { in: inList, not: notList };
     }
+
     const time = filter.sourceUpdatedAt;
     if (time !== undefined) {
       if (!isRecord(time)) {
         return { invalid: "filter.sourceUpdatedAt must be an object" };
       }
+
       const bounds: NonNullable<SearchFilter["sourceUpdatedAt"]> = {};
       for (const bound of ["gt", "gte", "lt", "lte"] as const) {
         const value = time[bound];
         if (value === undefined) continue;
+
         // ISO 8601 with a zone, so no bound depends on the server's zone.
         const date =
           typeof value === "string" &&
@@ -161,13 +172,16 @@ export function parseSearchRequest(
           )
             ? new Date(value)
             : null;
+
         if (!date || Number.isNaN(date.getTime())) {
           return {
             invalid: `filter.sourceUpdatedAt.${bound} must be an ISO 8601 time with a zone`,
           };
         }
+
         bounds[bound] = date;
       }
+
       parsedFilter.sourceUpdatedAt = bounds;
     }
   }

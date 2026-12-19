@@ -24,6 +24,7 @@ const { values, positionals } = parseArgs({
   options: { "max-chunk-size": { type: "string" } },
   allowPositionals: true,
 });
+
 const maxTokens = Number(values["max-chunk-size"] ?? maxChunkTokens);
 if (
   positionals.length === 0 ||
@@ -50,6 +51,7 @@ for (const input of positionals) {
 
 async function listFiles(input: string): Promise<string[]> {
   if (!(await stat(input)).isDirectory()) return [input];
+
   const entries = await readdir(input, {
     recursive: true,
     withFileTypes: true,
@@ -62,6 +64,7 @@ async function listFiles(input: string): Promise<string[]> {
 
 async function printFile(file: string, bytes: Uint8Array) {
   console.log(`\n=== ${file}`);
+
   // PDFs go through Tika (TIKA_URL), without OCR.
   const parsed = await parseFile({
     fileName: path.basename(file),

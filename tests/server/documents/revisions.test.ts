@@ -79,6 +79,7 @@ describe("recordRevision", () => {
       (revision) => revision.documentId === "race.md",
     );
     expect(latest).toHaveLength(1);
+
     // Either both ran one after the other, or the second failed; never both latest.
     const written = results.flatMap((result) =>
       result.status === "fulfilled" ? [result.value.id] : [],

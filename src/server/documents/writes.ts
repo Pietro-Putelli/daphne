@@ -105,14 +105,17 @@ export async function upsertDocument({
     title: cutToLength(document.title),
     tags: document.tags.map(cutToLength),
   };
+
   const { documentId } = document;
   if (document.title.trim() === "") {
     throw new Error(`Document ${documentId} has an empty title.`);
   }
+
   const parents = documentParents({
     dataSourceName: dataSource.name,
     documentId,
   });
+
   const tokenizer = tokenizerFor(dataSource.embeddingModel);
   if (!tokenizer) {
     throw new Error(`No tokenizer for ${dataSource.embeddingModel}.`);
@@ -134,6 +137,7 @@ export async function upsertDocument({
       document.sourceUpdatedAt.toISOString(),
     ]),
   );
+
   const revisionFields: Omit<NewDocumentRevision, "chunkCount"> = {
     dataSourceId: dataSource.id,
     documentId,
@@ -159,6 +163,7 @@ export async function upsertDocument({
     dataSourceId: dataSource.id,
     documentId,
   });
+
   // What Qdrant holds for the document now: the latest revision's chunks, or
   // whatever a crashed write or delete left.
   const stored: { payload: ChunkPayload; vector: number[] | null }[] = [];
@@ -197,6 +202,7 @@ export async function upsertDocument({
         },
       });
     }
+
     // Same metadata and chunk count as the row: if the payload differed, a
     // metadata update had crashed before its revision was recorded, and is
     // now undone. A different count means a re-split (a new chunk size)
@@ -207,6 +213,7 @@ export async function upsertDocument({
     ) {
       return { kind: "unchanged", revision: latest };
     }
+
     const revision = await recordRevision({
       ...revisionFields,
       chunkCount: split.chunks.length,
@@ -223,6 +230,7 @@ export async function upsertDocument({
   const reusedChunks = split.chunks.filter((chunk) =>
     vectorsByHash.has(chunk.chunkHash),
   ).length;
+
   // A text repeated within the document is embedded once.
   const textsToEmbed = new Map<string, string>();
   for (const chunk of split.chunks) {
@@ -230,6 +238,7 @@ export async function upsertDocument({
       textsToEmbed.set(chunk.chunkHash, chunk.text);
     }
   }
+
   const embedded = await embedTexts({
     embeddingModel: dataSource.embeddingModel,
     texts: [...textsToEmbed.values()],
@@ -241,6 +250,7 @@ export async function upsertDocument({
   const points: ChunkPoint[] = split.chunks.map((chunk) => {
     const vector = vectorsByHash.get(chunk.chunkHash);
     if (!vector) throw new Error(`No vector for chunk ${chunk.chunkIndex}.`);
+
     return {
       vector,
       payload: {
@@ -300,6 +310,7 @@ export async function deleteDocument({
 
 function cutToLength(text: string): string {
   if (text.length <= maxTitleOrTagLength) return text;
+
   const cut = text.slice(0, maxTitleOrTagLength);
   // Drop a high surrogate whose low half was cut off.
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;

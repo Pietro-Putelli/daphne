@@ -20,6 +20,7 @@ const { values, positionals } = parseArgs({
   },
   allowPositionals: true,
 });
+
 if (positionals.length !== 1 || !values["data-source"]?.length) {
   console.error(
     'Usage: bun run search "<question>" --data-source <name> [--data-source …] ' +
@@ -39,6 +40,7 @@ try {
       tags: values.tags ? { in: values.tags.split(",") } : undefined,
     },
   });
+
   if (outcome.kind === "invalid") {
     console.error(outcome.reason);
     process.exitCode = 1;

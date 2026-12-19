@@ -36,6 +36,7 @@ const { values, positionals } = parseArgs({
   options: { "document-id": { type: "string" } },
   allowPositionals: true,
 });
+
 const [command, dataSourceName, target] = positionals;
 if (
   positionals.length !== 3 ||
@@ -65,6 +66,7 @@ try {
 async function findOrCreateDataSource(name: string): Promise<DataSource> {
   const existing = await findDataSource(name);
   if (existing) return existing;
+
   console.log(`Creating data source ${name} (${embeddingModel}).`);
   return createDataSource({ name, embeddingModel });
 }
@@ -76,6 +78,7 @@ async function upsertFile(
 ) {
   const documentId = documentIdOption ?? path.basename(file);
   const bytes = await Bun.file(file).bytes();
+
   const parsed = await parseFile({
     fileName: path.posix.basename(documentId),
     bytes,

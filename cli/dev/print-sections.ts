@@ -28,6 +28,7 @@ for (const input of inputs) {
 
 async function listFiles(input: string): Promise<string[]> {
   if (!(await stat(input)).isDirectory()) return [input];
+
   const entries = await readdir(input, {
     recursive: true,
     withFileTypes: true,
@@ -40,6 +41,7 @@ async function listFiles(input: string): Promise<string[]> {
 
 async function printFile(file: string, bytes: Uint8Array) {
   console.log(`\n=== ${file}`);
+
   // PDFs go through Tika (TIKA_URL), without OCR.
   const result = await parseFile({
     fileName: path.basename(file),
@@ -67,9 +69,11 @@ function printSection(section: Section, indent: string) {
   if (section.prefix !== null) {
     console.log(`${indent}prefix   ${shorten(section.prefix)}`);
   }
+
   if (section.content !== null) {
     console.log(`${indent}content  ${shorten(section.content)}`);
   }
+
   // A section with neither (the root of a file's content) adds no level.
   const childIndent =
     section.prefix === null && section.content === null

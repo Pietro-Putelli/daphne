@@ -19,6 +19,7 @@ export function refuseWithoutToken(request: Request): Response | null {
     console.error(error instanceof Error ? error.message : String(error));
     expected = null;
   }
+
   if (!expected) {
     return apiError(503, "The API is not configured.");
   }
@@ -31,6 +32,7 @@ export function refuseWithoutToken(request: Request): Response | null {
   if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
     return apiError(401, "Unauthorized.");
   }
+
   return null;
 }
 

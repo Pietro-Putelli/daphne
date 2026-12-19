@@ -75,6 +75,7 @@ export async function createChunkCollections(): Promise<
         wait: true,
       });
     }
+
     results.push({ collection, isNew: !exists });
   }
 
@@ -171,6 +172,7 @@ export async function countChunksByDocument(
   dataSource: DataSource,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
+
   for await (const point of scrollPoints({
     dataSource,
     filter: {},
@@ -180,6 +182,7 @@ export async function countChunksByDocument(
     const documentId = parseText(point.payload?.document_id);
     counts.set(documentId, (counts.get(documentId) ?? 0) + 1);
   }
+
   return counts;
 }
 
@@ -207,6 +210,7 @@ async function* scrollPoints({
       with_vector: withVector,
     });
     yield* page.points;
+
     // The next page's first point id, or nothing after the last page.
     const next = page.next_page_offset;
     offset = typeof next === "string" || typeof next === "number" ? next : null;
@@ -251,11 +255,13 @@ export async function searchChunkPoints({
 }): Promise<{ score: number; payload: ChunkPayload }[]> {
   const must = scopedConditions(dataSource, {});
   const mustNot: Schemas["Condition"][] = [];
+
   for (const key of ["parents", "tags"] as const) {
     const values = filter[key];
     if (values?.in) must.push({ key, match: { any: values.in } });
     if (values?.not?.length) mustNot.push({ key, match: { any: values.not } });
   }
+
   const time = filter.sourceUpdatedAt;
   if (time) {
     must.push({

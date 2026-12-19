@@ -16,6 +16,7 @@ const { values, positionals } = parseArgs({
   options: { ocr: { type: "string" }, "max-chunk-size": { type: "string" } },
   allowPositionals: true,
 });
+
 const [name] = positionals;
 const maxChunkSizeText = values["max-chunk-size"];
 const maxChunkSize =
@@ -24,6 +25,7 @@ const maxChunkSize =
     : /^\d+$/.test(maxChunkSizeText)
       ? Number(maxChunkSizeText)
       : NaN;
+
 if (
   positionals.length !== 1 ||
   (values.ocr !== undefined && values.ocr !== "on" && values.ocr !== "off") ||
@@ -46,6 +48,7 @@ try {
             values.ocr === undefined ? undefined : values.ocr === "on",
           maxChunkSize,
         });
+
   if (!dataSource) {
     console.error(`No data source named ${name}.`);
     process.exitCode = 1;

@@ -27,6 +27,7 @@ const { values, positionals } = parseArgs({
 });
 const [command] = positionals;
 const dataSourceName = values["data-source"];
+
 const repaired = new Set([
   "created",
   "updated",
@@ -39,26 +40,33 @@ try {
     case "reconcile":
       // Re-ingesting a PDF needs Tika: fail now, not on every PDF.
       tikaUrl(process.env.TIKA_URL);
+
       for (const report of await reconcile({ dataSourceName })) {
         const notRepaired = report.rewritten.filter(
           (event) => !repaired.has(event.outcome),
         ).length;
+
         console.log(
           `${report.dataSource}: ${report.orphansDeleted.length} orphaned ` +
             `document(s) deleted, ${report.rewritten.length - notRepaired} ` +
             `rewritten, ${notRepaired} not repaired`,
         );
+
         for (const documentId of report.orphansDeleted) {
           console.log(`  orphan deleted: ${documentId}`);
         }
+
         report.rewritten.forEach((event) =>
           console.log(`  ${formatIngestEvent(event)}`),
         );
+
         if (notRepaired > 0) process.exitCode = 1;
       }
+
       break;
     case "rechunk": {
       tikaUrl(process.env.TIKA_URL);
+
       const report = await runIngest({
         dataSourceName,
         concurrency: ingestConcurrency(process.env.INGEST_CONCURRENCY),
@@ -75,12 +83,14 @@ try {
           s.documentsOutOfStep === 0
             ? ""
             : `  ← ${s.documentsOutOfStep} document(s) out of step: run reconcile`;
+
         console.log(
           `${s.dataSource}: ${s.documents} document(s), ` +
             `${s.chunksInPostgres} chunk(s) in Postgres, ` +
             `${s.chunksInQdrant} in Qdrant${flag}`,
         );
       }
+
       break;
     default:
       console.error(

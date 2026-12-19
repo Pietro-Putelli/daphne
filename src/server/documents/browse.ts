@@ -51,6 +51,7 @@ export async function listFolder({
   after?: string;
 }): Promise<FolderListing> {
   checkLimit(limit);
+
   // A root document's parents are [itself, data source name].
   const parent = folder ?? dataSource.name;
   const sql = getDb();
@@ -65,6 +66,7 @@ export async function listFolder({
     ORDER BY document_id
     LIMIT ${limit + 1}
   `;
+
   // The parents entry right below `parent` is a subfolder when it isn't the
   // document itself (position 1).
   const folderRowsQuery =
@@ -80,12 +82,14 @@ export async function listFolder({
       AND d.parents[position.i + 1] = ${parent}
     ORDER BY folder
   `;
+
   const [documentRows, folderRows] = await Promise.all([
     documentRowsQuery,
     folderRowsQuery,
   ]);
 
   const documents = documentRows.slice(0, limit).map(parseDocumentRevision);
+
   return {
     folders: folderRows.map((row: { folder: unknown }) =>
       parseText(row.folder),
@@ -123,6 +127,7 @@ export async function findDocuments({
 }): Promise<DocumentRevision[]> {
   checkLimit(limit);
   if (dataSources.length === 0 || tags?.length === 0) return [];
+
   const sql = getDb();
   const ids = dataSources.map((dataSource) => dataSource.id);
 
@@ -132,12 +137,14 @@ export async function findDocuments({
   ];
   if (tags) conditions.push(sql`tags && ${tags}::text[]`);
   if (under) conditions.push(sql`parents @> ARRAY[${under}]::text[]`);
+
   const query = title?.trim();
   if (query) {
     conditions.push(
       sql`(title ILIKE ${`%${escapeLike(query)}%`} OR ${query} <% title)`,
     );
   }
+
   const where = conditions.reduce(
     (all, condition) => sql`${all} AND ${condition}`,
   );
@@ -151,6 +158,7 @@ export async function findDocuments({
     SELECT * FROM documents WHERE ${where} ORDER BY ${order} LIMIT ${limit}
   `;
   if (!query) return (await select(sql)).map(parseDocumentRevision);
+
   const rows = await sql.begin(async (tx) => {
     // `<%` compares with this threshold; the default 0.6 misses one-letter
     // typos in short words ("falover" scores 0.55 against "… failover").
@@ -163,6 +171,7 @@ export async function findDocuments({
     `;
     return select(tx);
   });
+
   return rows.map(parseDocumentRevision);
 }
 

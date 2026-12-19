@@ -92,6 +92,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
     const found = await findDataSource(name);
     if (!found) throw new Error("ingest did not create the data source");
     dataSource = found;
+
     const [stats] = await collectStats({ dataSourceName: name });
     expect(stats.documents).toBe(9);
     expect(stats.documentsOutOfStep).toBe(0);
@@ -124,6 +125,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
     expect(failover.map((hit) => hit.documentId)).toContain(
       "runbooks/incidents/database-failover.md",
     );
+
     // PDF chunks carry their page.
     const pdfHit = failover.find((hit) => hit.documentId.endsWith(".pdf"));
     expect(pdfHit?.text).toContain("$pdfPage: 1/2");
@@ -175,6 +177,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
     const key = `${name}/runbooks/incidents/database-failover.md`;
     const original = await getObject(key);
     if (!original?.body) throw new Error("seeded runbook missing");
+
     const edited =
       new TextDecoder().decode(original.body) +
       "\nAfter a failover, post the incident summary within one hour.\n";
@@ -182,6 +185,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
 
     const report = await ingest();
     expect(report.counts.updated).toBe(1);
+
     const detail = eventFor(
       report,
       "runbooks/incidents/database-failover.md",
@@ -190,6 +194,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
       /(\d+) chunk\(s\), (\d+) embedded, (\d+) reused/,
     );
     if (!match) throw new Error(`unexpected detail ${detail}`);
+
     const [chunks, embedded, reused] = match.slice(1).map(Number);
     expect(embedded).toBeGreaterThan(0);
     expect(reused).toBeGreaterThan(0);
@@ -216,6 +221,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
       topK: 10,
     });
     expect(hits.map((hit) => hit.documentId)).not.toContain(documentId);
+
     const onboarding = await listFolder({ dataSource, folder: "onboarding/" });
     expect(onboarding.documents.map((d) => d.documentId)).toEqual([
       "onboarding/local-setup.md",
@@ -235,16 +241,20 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
 
     const output = await ingestAndKillAfterFirstDocument(killName);
     expect(output).toContain("created: ");
+
     const killed = await findDataSource(killName);
     if (!killed)
       throw new Error("killed ingest did not create the data source");
+
     expect((await listLatestRevisions(killed.id)).length).toBeLessThan(9);
 
     const rerun = await runIngest({ dataSourceName: killName, concurrency: 4 });
     expect(rerun.counts.failed).toBe(0);
+
     const again = await runIngest({ dataSourceName: killName, concurrency: 4 });
     expect(again.counts.created + again.counts.updated).toBe(0);
     expect(again.counts.unchanged).toBe(9);
+
     const [stats] = await collectStats({ dataSourceName: killName });
     expect(stats.documents).toBe(9);
     expect(stats.documentsOutOfStep).toBe(0);
@@ -270,6 +280,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
       dataSource,
       filter: { documentId: "README.md" },
     });
+
     const [broken] = await collectStats({ dataSourceName: name });
     expect(broken.documentsOutOfStep).toBe(2);
 
@@ -281,6 +292,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
 
     const [fixed] = await collectStats({ dataSourceName: name });
     expect(fixed.documentsOutOfStep).toBe(0);
+
     const [again] = await reconcile({ dataSourceName: name });
     expect(again.orphansDeleted).toEqual([]);
     expect(again.rewritten).toEqual([]);
@@ -288,6 +300,7 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
 
   test("a smaller chunk size, then rechunk, rebuilds the chunks", async () => {
     const [before] = await collectStats({ dataSourceName: name });
+
     const updated = await updateDataSourceSettings({ name, maxChunkSize: 128 });
     if (!updated) throw new Error("data source vanished");
     dataSource = updated;
@@ -299,8 +312,10 @@ describe.skipIf(!enabled)("ingest → search → browse → repair", () => {
     const [after] = await collectStats({ dataSourceName: name });
     expect(after.chunksInPostgres).toBeGreaterThan(before.chunksInPostgres);
     expect(after.documentsOutOfStep).toBe(0);
+
     const tokenizer = tokenizerFor(dataSource.embeddingModel);
     if (!tokenizer) throw new Error("no tokenizer");
+
     for await (const point of readChunkPoints({
       dataSource,
       filter: {},

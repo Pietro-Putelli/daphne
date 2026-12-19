@@ -101,13 +101,16 @@ describe("splitDocument", () => {
     const bodies = chunks.map((chunk) => chunk.text.slice(heading.length));
 
     expect(chunks.length).toBeGreaterThan(1);
+
     for (const chunk of chunks) {
       expect(chunk.text.startsWith(heading)).toBe(true);
       expect(chunk.tokenCount).toBeLessThanOrEqual(512);
     }
+
     for (const body of bodies.slice(0, -1)) {
       expect(body).toMatch(/\.\s*$/);
     }
+
     expect(bodies.join("")).toBe(text);
   });
 

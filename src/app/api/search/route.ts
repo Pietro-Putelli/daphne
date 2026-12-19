@@ -20,12 +20,14 @@ export async function POST(request: Request) {
   if (declared > maxBodyBytes) return apiError(413, "The body is too large.");
   const text = await readBody(request);
   if (text === null) return apiError(413, "The body is too large.");
+
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
     return apiError(400, "The body must be JSON.");
   }
+
   const parsed = parseSearchRequest(body);
   if ("invalid" in parsed) {
     return apiError(400, parsed.invalid);
@@ -54,18 +56,23 @@ export async function POST(request: Request) {
 /** The body as text, or null as soon as it passes `maxBodyBytes`. */
 async function readBody(request: Request): Promise<string | null> {
   if (!request.body) return "";
+
   const reader = request.body.getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
+
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+
     size += value.byteLength;
     if (size > maxBodyBytes) {
       await reader.cancel();
       return null;
     }
+
     parts.push(value);
   }
+
   return new TextDecoder().decode(Buffer.concat(parts));
 }

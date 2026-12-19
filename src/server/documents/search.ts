@@ -69,6 +69,7 @@ export async function searchDocuments({
   if (!Number.isInteger(topK) || topK < 1 || topK > maxSearchTopK) {
     throw new Error(`topK must be a whole number from 1 to ${maxSearchTopK}.`);
   }
+
   // An empty `in` list allows no value at all.
   if (filter.parents?.in?.length === 0 || filter.tags?.in?.length === 0) {
     return [];
@@ -91,11 +92,13 @@ export async function searchDocuments({
     payload: ChunkPayload;
   }[] = [];
   let next = 0;
+
   const worker = async () => {
     while (next < dataSources.length) {
       const dataSource = dataSources[next++];
       const vector = vectorByModel.get(dataSource.embeddingModel);
       if (!vector) throw new Error(`No query vector for ${dataSource.name}.`);
+
       const points = await searchChunkPoints({
         dataSource,
         vector,
@@ -105,6 +108,7 @@ export async function searchDocuments({
       for (const point of points) candidates.push({ dataSource, ...point });
     }
   };
+
   await Promise.all(
     Array.from(
       { length: Math.min(searchConcurrency, dataSources.length) },
@@ -143,6 +147,7 @@ export async function searchDocuments({
       }
       continue;
     }
+
     hits.push({
       score,
       dataSource: dataSource.name,
@@ -155,8 +160,10 @@ export async function searchDocuments({
       chunkIndex: payload.chunkIndex,
       text: payload.text,
     });
+
     if (hits.length === topK) break;
   }
+
   return hits;
 }
 

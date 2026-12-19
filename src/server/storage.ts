@@ -48,6 +48,7 @@ export async function* listObjects({
     { client: getS3() },
     { Bucket: bucket(), Prefix: prefix },
   );
+
   for await (const page of pages) {
     for (const object of page.Contents ?? []) {
       yield toStoredObject({
@@ -98,6 +99,7 @@ export async function getObject(
     if (!response.Body) {
       throw new Error(`S3 returned no body for "${key}".`);
     }
+
     const object = toStoredObject({
       key,
       sizeBytes: response.ContentLength,
@@ -108,6 +110,7 @@ export async function getObject(
       await response.Body.transformToWebStream().cancel();
       return { object, body: null };
     }
+
     const body = await response.Body.transformToByteArray();
     return { object, body };
   } catch (error) {
@@ -161,5 +164,6 @@ function toStoredObject(fields: {
   ) {
     throw new Error(`S3 returned incomplete metadata for "${key ?? "?"}".`);
   }
+
   return { key, sizeBytes, lastModified, etag: etag.replaceAll('"', "") };
 }

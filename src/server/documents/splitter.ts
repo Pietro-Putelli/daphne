@@ -415,9 +415,11 @@ function writeChunk(node: CountedSection): CountedText {
       written.add(prefix);
       text += prefix.text;
     }
+
     if (section.content !== null) text += section.content.text;
     section.children.forEach(write);
   };
+
   write(node);
 
   return { text, tokenCount: node.tokenCount };

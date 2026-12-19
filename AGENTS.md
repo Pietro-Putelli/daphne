@@ -13,6 +13,7 @@ Daphne is a TypeScript application for engineering teams. The web app and HTTP A
 
 - Keep TypeScript strict and change callers alongside the contracts they use. During the bootstrap, update development data and examples together with the code. Add compatibility handling only for a documented need.
 - Make the smallest complete change. Keep related logic together, introduce packages when they have a concrete responsibility, and document a new package's purpose and public API in its README.
+- Follow the `coding-style` skill. Prettier never adds blank lines, so space code yourself: split each function body into one paragraph per step, and put a blank line after a run of early returns and around a multi-line `if`, `for` or `try` among other statements.
 - Comment on contracts another developer could easily break. Explain the reason, relevant callers, and any non-obvious failure or side effect. Use an example when it clarifies how to use the code.
 - For future retrieval work, enforce access before source text reaches a model or user. Tie citations to the exact source revision and keep source evidence distinct from guidance that a maintainer has approved.
 - Add new tests only when explicitly requested. Update an existing test when a requested behavior change makes its expectation obsolete. Preserve checks that reveal a regression.

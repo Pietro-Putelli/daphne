@@ -33,14 +33,18 @@ export async function migrateDatabase(): Promise<string[]> {
       // Two runners started together wait here for each other, so a file is
       // never applied twice. The check below must come after the lock.
       await tx`SELECT pg_advisory_xact_lock(${migrationLockKey})`;
+
       const [done] =
         await tx`SELECT 1 FROM schema_migrations WHERE name = ${name}`;
       if (done) return false;
+
       await tx.unsafe(text);
       await tx`INSERT INTO schema_migrations (name) VALUES (${name})`;
       return true;
     });
+
     if (wasApplied) applied.push(name);
   }
+
   return applied;
 }

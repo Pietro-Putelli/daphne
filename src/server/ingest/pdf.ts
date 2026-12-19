@@ -89,12 +89,14 @@ export async function parsePdf({
   } catch {
     return { kind: "extraction-failed", reason: "unreadable Tika response" };
   }
+
   // The request's Content-Type makes Tika use its PDF parser whatever the
   // bytes are: a file named .pdf that isn't one comes back as an HTTP error.
   const html = field(body, "X-TIKA:content");
   if (typeof html !== "string") {
     return { kind: "extraction-failed", reason: "unexpected Tika response" };
   }
+
   const { pages, pageCount } = splitPages(html);
   if (pages.length === 0) return { kind: "no-text" };
 
@@ -110,6 +112,7 @@ export async function parsePdf({
       sections: [],
     })),
   };
+
   return {
     kind: "parsed",
     document: {
@@ -160,6 +163,7 @@ async function requestTika({
           `Tika unreachable after ${attempt} attempts (${name}).`,
         );
       }
+
       await Bun.sleep(1000 * attempt ** 2);
     }
   }
@@ -201,8 +205,10 @@ function splitPages(html: string): { pages: Page[]; pageCount: number } {
       },
       onclosetag(name) {
         if (depth === 0) return;
+
         depth--;
         if (depth > 0 && blockTags.has(name)) text += "\n";
+
         if (depth === 0) {
           const content = text
             .replace(/[ \t]+/g, " ")
@@ -214,6 +220,7 @@ function splitPages(html: string): { pages: Page[]; pageCount: number } {
     },
     { decodeEntities: true },
   );
+
   parser.write(html);
   parser.end();
 

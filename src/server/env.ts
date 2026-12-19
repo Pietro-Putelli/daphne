@@ -52,6 +52,7 @@ export function openAiApiKey(value: string | undefined): string {
 /** Files ingest processes at once; 4 unless INGEST_CONCURRENCY says otherwise. */
 export function ingestConcurrency(value: string | undefined): number {
   if (value === undefined || value === "") return 4;
+
   const concurrency = Number(value);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) {
     throw new Error("INGEST_CONCURRENCY must be a whole number from 1 to 64.");
@@ -66,6 +67,7 @@ export function tikaUrl(value: string | undefined): string {
       "TIKA_URL must be an http(s) URL, e.g. http://127.0.0.1:9998.",
     );
   }
+
   // Without the trailing "/" `new URL("tika/html", url)` would drop the
   // last path segment.
   return url.href.endsWith("/") ? url.href : `${url.href}/`;

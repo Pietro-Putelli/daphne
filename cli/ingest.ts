@@ -24,7 +24,9 @@ const { values } = parseArgs({
     watch: { type: "boolean", default: false },
   },
 });
+
 const concurrency = ingestConcurrency(process.env.INGEST_CONCURRENCY);
+
 // Checked up front, so a missing setting fails the run, not every PDF.
 tikaUrl(process.env.TIKA_URL);
 
@@ -40,9 +42,11 @@ try {
           `Run failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+
       await Bun.sleep(watchIntervalMs);
     }
   }
+
   const report = await ingestOnce();
   console.log(formatIngestCounts(report));
   if (report.counts.failed > 0) process.exitCode = 1;
