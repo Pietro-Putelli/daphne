@@ -9,8 +9,8 @@ import {
 } from "bun:test";
 import type { Section } from "@/server/documents";
 import { parseFile, type ParseResult } from "@/server/ingest";
-import { setEnv } from "../../env";
-import { fakeFetch, type FetchAnswer } from "../../fake-fetch";
+import { setEnv } from "../../support/env";
+import { fakeFetch, type FetchAnswer } from "../../support/fake-fetch";
 
 // PDFs go to Tika, faked here by stubbing `fetch` with the JSON Tika's
 // `/tika/html` endpoint answers; waits between attempts are skipped by

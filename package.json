@@ -23,7 +23,8 @@
     "chunks": "bun run cli/dev/print-chunks.ts",
     "sections": "bun run cli/dev/print-sections.ts",
     "document": "bun run cli/dev/document.ts",
-    "storage:seed": "bun run cli/dev/seed-storage.ts"
+    "storage:seed": "bun run cli/dev/seed-storage.ts",
+    "test:services": "docker compose -f compose.test.yaml up -d --wait && NODE_ENV=test bun run cli/db-migrate.ts && NODE_ENV=test bun run cli/qdrant-init.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1191.0",

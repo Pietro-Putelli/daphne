@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { POST } from "@/app/api/search/route";
-import { setEnv } from "../../../env";
+import { setEnv } from "../../../support/env";
 
 // The body checks the route makes before searching. No database: none of
 // these requests gets as far as looking up a data source.

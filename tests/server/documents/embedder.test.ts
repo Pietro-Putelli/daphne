@@ -10,8 +10,8 @@ import {
 // Imported from inside the module: the documents module doesn't export the
 // embedder, and its public callers need Postgres and Qdrant.
 import { EmbeddingError, embedTexts } from "@/server/documents/embedder";
-import { setEnv } from "../../env";
-import { fakeFetch, type FetchAnswer } from "../../fake-fetch";
+import { setEnv } from "../../support/env";
+import { fakeFetch, type FetchAnswer } from "../../support/fake-fetch";
 
 // The OpenAI embeddings API is faked by stubbing `fetch`; waits between
 // attempts are skipped by stubbing `Bun.sleep`.

@@ -61,10 +61,11 @@ re-chunks after a chunk-size change. It deletes its scratch objects, chunks
 and rows at the end.
 
 It is skipped unless `DAPHNE_E2E=1`, because it needs AWS and OpenAI
-credentials and the compose services (Postgres, Qdrant, Tika):
+credentials (from `.env`) and the test services (Postgres, Qdrant, Tika
+from `compose.test.yaml`, reached through `.env.test`):
 
 ```sh
-docker compose up -d --wait && bun run db:migrate && bun run qdrant:init
+bun run test:services
 DAPHNE_E2E=1 bun test tests/e2e
 ```
 

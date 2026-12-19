@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { getDb } from "../src/server/db";
-import { databaseUrl } from "../src/server/env";
+import { databaseUrl } from "@/server/env";
 
 test("requires a PostgreSQL connection URL", () => {
   for (const value of [
@@ -11,10 +10,4 @@ test("requires a PostgreSQL connection URL", () => {
   ]) {
     expect(() => databaseUrl(value)).toThrow("DATABASE_URL");
   }
-});
-
-test("PostgreSQL executes a query", async () => {
-  const db = getDb();
-  const [row] = await db`SELECT 2 + 3 AS sum`;
-  expect(row.sum).toBe(5);
 });

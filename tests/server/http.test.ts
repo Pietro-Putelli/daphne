@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { refuseWithoutToken } from "@/server/http";
-import { setEnv } from "../env";
+import { setEnv } from "../support/env";
 
 const token = "t".repeat(40);
 const originalToken = process.env.DAPHNE_API_TOKEN;

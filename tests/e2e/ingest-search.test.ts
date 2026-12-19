@@ -35,13 +35,13 @@ import {
   sampleDocs,
   scratchName,
   seed,
-} from "./scratch";
+} from "../support/scratch";
 
 // The whole pipeline against the real services: the S3 bucket (scratch
 // prefixes only), Postgres, Qdrant, Tika and the OpenAI embeddings API (the
-// sample documents only). Opt in with DAPHNE_E2E=1; it needs the services of
-// compose.yaml running, migrations applied, `bun run qdrant:init`, and AWS
-// and OpenAI credentials. The steps run in order and share state.
+// sample documents only). Opt in with DAPHNE_E2E=1; it needs the test
+// services running (`bun run test:services`) and AWS and OpenAI credentials
+// in .env. The steps run in order and share state.
 const enabled = process.env.DAPHNE_E2E === "1";
 setDefaultTimeout(180_000);
 

@@ -13,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DATABASE_URL: postgresql://daphne:daphne@127.0.0.1:55432/daphne
+      # The test stack's database (compose.test.yaml, as in .env.test), which
+      # the build and the production server check use too.
+      DATABASE_URL: postgresql://daphne:daphne@127.0.0.1:55433/daphne
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v6
@@ -22,8 +24,7 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
-      - run: docker compose up -d --wait db
-      - run: bun run db:migrate
+      - run: bun run test:services
       - run: bun test
       - run: bun run build
       - name: Check the production server

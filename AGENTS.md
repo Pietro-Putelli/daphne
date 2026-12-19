@@ -7,7 +7,7 @@ Daphne is a TypeScript application for engineering teams. The web app and HTTP A
 - Put pages and layouts in `src/app/`, HTTP Route Handlers in `src/app/api/`, and terminal commands in `cli/`. Keep database access and environment validation in `src/server/`. Read `DATABASE_URL` on the server and keep credentials out of client code and HTTP errors.
 - For Next.js conventions, consult the docs shipped with the installed version in `node_modules/next/dist/docs/`. If installed locally, use `vercel-react-best-practices` for React rendering and data fetching and `web-design-guidelines` for UI and accessibility reviews.
 - Shared agent skills live in `.agents/skills/`, which `.claude/skills` links to; see its [README](.agents/skills/README.md). Review against [REVIEW.md](REVIEW.md).
-- Keep Bun tests in `tests/`. The database checks use a real PostgreSQL instance. If a test needs substantial fixture setup, put the helper beside the test.
+- Keep Bun tests in `tests/`, and follow [tests/AGENTS.md](tests/AGENTS.md) for where a test goes and which shared helpers in `tests/support/` to use. The database checks use a real PostgreSQL instance. If a test needs substantial fixture setup, put the helper beside the test.
 
 ## Making changes
 
@@ -30,4 +30,4 @@ bun test
 bun run build
 ```
 
-Before running the tests, start the database (`docker compose up -d --wait db`) and apply migrations (`bun run db:migrate`); the tests read and write real tables. For HTTP behavior, exercise the running endpoint. Get an independent review for substantial behavior or architecture changes. Report the checks actually run and what they establish.
+Before running the tests, start the test services (`bun run test:services`: Postgres, Qdrant and Tika from `compose.test.yaml`, migrated and initialized); the tests read and write real tables. `bun test` reaches them through `.env.test`, apart from the dev stack. `make test`, `make test-unit`, `make test-integration` and `make test-one FILE=…` wrap this (`make help`); unit tests need no services, and tests that do live in `tests/integration/`. For HTTP behavior, exercise the running endpoint. Get an independent review for substantial behavior or architecture changes. Report the checks actually run and what they establish.
