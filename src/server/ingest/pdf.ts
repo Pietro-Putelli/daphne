@@ -1,4 +1,4 @@
-import type { Section } from "@/server/core";
+import type { Section } from "@/server/documents";
 import { Parser } from "htmlparser2";
 import { tikaUrl } from "../env";
 import type { ParseResult } from "./parse";

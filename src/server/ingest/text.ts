@@ -1,4 +1,4 @@
-import type { Section } from "@/server/core";
+import type { Section } from "@/server/documents";
 import type { ParseResult } from "./parse";
 
 /**

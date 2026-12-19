@@ -4,9 +4,9 @@
 most relevant chunks, each with its document and that document's latest
 revision.
 
-**Code:** `src/server/core/search.ts` (`searchDocuments`),
-`src/server/search-request.ts` (validation shared by the CLI and the API),
-`src/server/run-search.ts`, `src/app/api/search/route.ts`.
+**Code:** `src/server/documents/search.ts` (`searchDocuments`),
+`src/server/retrieval/search-request.ts` (validation shared by the CLI and the API),
+`src/server/retrieval/cli.ts`, `src/app/api/search/route.ts`.
 
 ```sh
 bun run search "how do we fail over the database?" --data-source ops \

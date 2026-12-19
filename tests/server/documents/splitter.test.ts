@@ -7,7 +7,7 @@ import {
   type Chunk,
   type Section,
   type Tokenizer,
-} from "@/server/core";
+} from "@/server/documents";
 
 const modelTokenizer = tokenizerFor("text-embedding-3-large");
 if (modelTokenizer === null) {

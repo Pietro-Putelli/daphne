@@ -6,7 +6,7 @@ import {
   recordRevision,
   type DataSource,
   type NewDocumentRevision,
-} from "@/server/core";
+} from "@/server/documents";
 import { getDb } from "@/server/db";
 
 // Runs against the real database, which `bun run db:migrate` must have set up.

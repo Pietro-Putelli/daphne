@@ -5,8 +5,8 @@
 // A change applies to files ingested from then on. To re-read files already
 // ingested with the new settings, run `bun run rechunk --data-source <name>`.
 import { parseArgs } from "node:util";
-import { findDataSource, updateDataSourceSettings } from "./core";
-import { getDb } from "./db";
+import { findDataSource, updateDataSourceSettings } from "./data-sources";
+import { getDb } from "@/server/db";
 
 const usage =
   "Usage: bun run data-source <name> [--ocr on|off] [--max-chunk-size <64-2048>]";

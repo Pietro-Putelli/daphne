@@ -1,4 +1,4 @@
-// Ingestion: turning files from the source bucket into documents for core.
+// Ingestion: turning files from the source bucket into documents for the documents module.
 // Code outside this folder imports from here, never from a file inside it.
 export {
   parseDocument,

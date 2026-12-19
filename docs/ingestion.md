@@ -15,16 +15,16 @@ S3 object
 
 ## Code
 
-| Concept                     | Where                                        |
-| --------------------------- | -------------------------------------------- |
-| Source bucket access        | `src/server/storage.ts`                      |
-| Ingest worker               | `src/server/ingest/run.ts`, `run-ingest.ts`  |
-| File → section tree         | `src/server/ingest/` (PDFs: `pdf.ts`, Tika)  |
-| Section tree, title section | `src/server/core/sections.ts`                |
-| Tokenizer, splitter         | `src/server/core/tokens.ts`, `splitter.ts`   |
-| Embedding                   | `src/server/core/embedder.ts`                |
-| Upsert and delete           | `src/server/core/writes.ts`                  |
-| Tests                       | `tests/server/ingest/`, `tests/server/core/` |
+| Concept                     | Where                                             |
+| --------------------------- | ------------------------------------------------- |
+| Source bucket access        | `src/server/storage.ts`                           |
+| Ingest worker               | `src/server/ingest/run.ts`, `cli.ts`              |
+| File → section tree         | `src/server/ingest/` (PDFs: `pdf.ts`, Tika)       |
+| Section tree, title section | `src/server/documents/sections.ts`                |
+| Tokenizer, splitter         | `src/server/documents/tokens.ts`, `splitter.ts`   |
+| Embedding                   | `src/server/documents/embedder.ts`                |
+| Upsert and delete           | `src/server/documents/writes.ts`                  |
+| Tests                       | `tests/server/ingest/`, `tests/server/documents/` |
 
 Debug commands: `bun run sections <path>` prints section trees;
 `bun run chunks <path> [--max-chunk-size N]` prints chunks;
@@ -284,7 +284,7 @@ the chunk's position in its document (0, 1, 2…), not a byte offset.
 
 ### How to check
 
-- `bun test tests/server/core`: packing, heading paths, sentence cuts,
+- `bun test tests/server/documents`: packing, heading paths, sentence cuts,
   characters kept whole, the heading cap and `headings-too-long`.
 - `bun run chunks dev/sample-docs`: every chunk is at most 512 tokens and
   starts with its `$title:` line.

@@ -7,7 +7,7 @@ import {
   recordRevision,
   type DocumentRevision,
   type NewDocumentRevision,
-} from "./documents";
+} from "./revisions";
 import { embedTexts } from "./embedder";
 import { renderDocumentTree, sectionText, type Section } from "./sections";
 import { splitDocument } from "./splitter";
@@ -40,13 +40,13 @@ export const maxDocumentTextBytes = 5 * 1024 * 1024;
  */
 export const maxTitleOrTagLength = 512;
 
-/** A parsed file, as ingest hands it to core. */
+/** A parsed file, as ingest hands it to the documents module. */
 export type DocumentInput = {
   /** The file's path inside the data source; see `isValidDocumentId`. */
   documentId: string;
   title: string;
   author: string | null;
-  /** The parsed section tree, without the title section: core adds it. */
+  /** The parsed section tree, without the title section: upsertDocument adds it. */
   content: Section;
   mimeType: string;
   tags: string[];

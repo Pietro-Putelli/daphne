@@ -1,4 +1,4 @@
-import { databaseUrl } from "./env";
+import { databaseUrl } from "../env";
 
 let db: Bun.SQL | undefined;
 

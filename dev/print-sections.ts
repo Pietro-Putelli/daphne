@@ -5,7 +5,11 @@
 // below it) or its content, with long text shortened to one line.
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { renderDocumentTree, sectionText, type Section } from "@/server/core";
+import {
+  renderDocumentTree,
+  sectionText,
+  type Section,
+} from "@/server/documents";
 import { parseFile } from "@/server/ingest";
 
 const maxShownChars = 90;

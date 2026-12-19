@@ -6,7 +6,7 @@ import {
   maxBrowseLimit,
   type DataSource,
   type DocumentRevision,
-} from "./core";
+} from "@/server/documents";
 
 // The browse request behind `GET /api/browse`: validates the untrusted query
 // string, resolves data source names, then lists a folder or finds

@@ -7,8 +7,8 @@
 // (any depth); `--tags` keeps chunks of documents with at least one of the
 // tags. Prints each hit's score, document, title and text.
 import { parseArgs } from "node:util";
-import { getDb } from "./db";
-import { runSearch } from "./search-request";
+import { getDb } from "@/server/db";
+import { runSearch } from "./index";
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),

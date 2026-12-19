@@ -1,5 +1,5 @@
-import { apiError, noStore, refuseWithoutToken } from "@/server/api-access";
-import { runBrowse } from "@/server/browse-request";
+import { apiError, noStore, refuseWithoutToken } from "@/server/http";
+import { runBrowse } from "@/server/retrieval";
 
 export const dynamic = "force-dynamic";
 

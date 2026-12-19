@@ -5,7 +5,7 @@ import {
   searchDocuments,
   type SearchFilter,
   type SearchHit,
-} from "./core";
+} from "@/server/documents";
 
 // The search request shared by `bun run search` and `POST /api/search`:
 // validates untrusted input, resolves data source names, then searches.

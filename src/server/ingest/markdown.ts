@@ -1,4 +1,4 @@
-import type { Section } from "@/server/core";
+import type { Section } from "@/server/documents";
 import type { Nodes, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";

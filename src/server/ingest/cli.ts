@@ -6,14 +6,14 @@
 // 60 seconds until stopped, also after a run that failed as a whole. Run one
 // ingest at a time: see ingest/run.ts.
 import { parseArgs } from "node:util";
-import { getDb } from "./db";
-import { ingestConcurrency, tikaUrl } from "./env";
+import { getDb } from "@/server/db";
+import { ingestConcurrency, tikaUrl } from "@/server/env";
 import {
   formatIngestCounts,
   formatIngestEvent,
   runIngest,
   type IngestReport,
-} from "./ingest";
+} from "./index";
 
 const watchIntervalMs = 60_000;
 

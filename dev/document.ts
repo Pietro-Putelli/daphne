@@ -20,7 +20,7 @@ import {
   upsertDocument,
   type DataSource,
   defaultEmbeddingModel,
-} from "@/server/core";
+} from "@/server/documents";
 import { getDb } from "@/server/db";
 import { parseFile } from "@/server/ingest";
 

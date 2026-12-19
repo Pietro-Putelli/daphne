@@ -1,5 +1,5 @@
 import type { DataSource } from "./data-sources";
-import { findLatestRevisions, type DocumentRevisionId } from "./documents";
+import { findLatestRevisions, type DocumentRevisionId } from "./revisions";
 import { embedTexts } from "./embedder";
 import {
   searchChunkPoints,

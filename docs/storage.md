@@ -16,8 +16,8 @@ the work.
 
 ## Postgres
 
-**Code:** `src/server/migrations/`, `src/server/migrate.ts`,
-`src/server/core/data-sources.ts`, `documents.ts`.
+**Code:** `src/server/db/migrations/`, `src/server/db/migrate.ts`,
+`src/server/documents/data-sources.ts`, `revisions.ts`.
 
 Two tables: `data_sources` (one per top-level folder of the bucket) and
 `documents` (one row per revision of a file).
@@ -97,8 +97,8 @@ Two tables: `data_sources` (one per top-level folder of the bucket) and
 
 ## Qdrant
 
-**Code:** `src/server/core/vectors.ts` (the only access to Qdrant),
-`src/server/init-qdrant.ts` (`bun run qdrant:init`).
+**Code:** `src/server/documents/vectors.ts` (the only access to Qdrant),
+`src/server/documents/init-qdrant.ts` (`bun run qdrant:init`).
 
 Each chunk is one point: its vector, its text, and the fields search filters
 on. How chunks, points, the payload index and the HNSW graph relate:
@@ -326,7 +326,7 @@ appear. The settings cost nothing now and are right as data grows.
 ### Why `parents` is in Qdrant
 
 `parents` is `[document_id, nearest folder, …, data source name]`, built
-from the path by `documentParents` (`src/server/core/documents.ts`). Folder
+from the path by `documentParents` (`src/server/documents/revisions.ts`). Folder
 ids are full paths ending in `/`: `runbooks/oncall/pager.md` in data source
 `ops` gives `[runbooks/oncall/pager.md, runbooks/oncall/, runbooks/, ops]`.
 Full paths keep two folders named `oncall` apart, and the trailing `/` keeps
@@ -367,7 +367,7 @@ other folders can leave one result, or none.
   More code for a gap of seconds.
 - **Writes wait** until Qdrant has applied them (`wait: true`).
 - **Code:** `upsertDocument` and `deleteDocument` in
-  `src/server/core/writes.ts`.
+  `src/server/documents/writes.ts`.
 - **Three outcomes:**
   1. Same text and metadata: nothing is written.
   2. Same text, other tags, folders or update time: the payload is updated
@@ -429,7 +429,7 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
 - **Prevention first:** writes go Qdrant → Postgres, and
   every step is idempotent, so re-running ingest repairs most failures.
-  **Code:** `src/server/ingest/repair.ts`, `src/server/run-repair.ts`.
+  **Code:** `src/server/ingest/repair.ts`, `src/server/ingest/repair-cli.ts`.
 
 - **`bun run reconcile [--data-source X]`:** deletes chunks whose document
   has no latest revision (each re-checked right before deleting) and
@@ -459,9 +459,9 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 
 ## Browsing
 
-**Code:** `src/server/migrations/0003_browse_indexes.sql` (the indexes
-below), `src/server/core/browse.ts` (`listFolder`, `findDocuments`),
-`src/server/browse-request.ts`, `src/app/api/browse/route.ts`.
+**Code:** `src/server/db/migrations/0003_browse_indexes.sql` (the indexes
+below), `src/server/documents/browse.ts` (`listFolder`, `findDocuments`),
+`src/server/retrieval/browse-request.ts`, `src/app/api/browse/route.ts`.
 
 ```http
 GET /api/browse?dataSource=ops&folder=runbooks/          # one folder

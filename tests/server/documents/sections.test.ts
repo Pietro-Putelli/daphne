@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { renderDocumentTree, type Section } from "@/server/core";
+import { renderDocumentTree, type Section } from "@/server/documents";
 
 // The title section starts every chunk, so it is part of every chunk's hash:
 // any change to this text re-embeds every document.

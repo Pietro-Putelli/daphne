@@ -6,7 +6,7 @@ import {
   listDataSources,
   listLatestRevisions,
   type DataSource,
-} from "@/server/core";
+} from "@/server/documents";
 import {
   reingestDocument,
   settleAbandonedAttempts,

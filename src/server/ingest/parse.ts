@@ -1,10 +1,10 @@
 import path from "node:path";
-import type { Section } from "@/server/core";
+import type { Section } from "@/server/documents";
 import { parseMarkdown } from "./markdown";
 import { parsePdf } from "./pdf";
 import { parsePlainText } from "./text";
 
-/** What a file says about itself, before core adds its title section. */
+/** What a file says about itself, before the documents module adds its title section. */
 export type ParsedDocument = {
   /** Which parser read the file: `text/markdown`, `text/plain` or `application/pdf`. */
   mimeType: string;

@@ -21,7 +21,7 @@ import {
   updateDataSourceSettings,
   writeChunkPoints,
   type DataSource,
-} from "@/server/core";
+} from "@/server/documents";
 import {
   collectStats,
   reconcile,

@@ -5,7 +5,7 @@ import {
   deleteChunkPoints,
   findDataSource,
   listLatestRevisions,
-} from "@/server/core";
+} from "@/server/documents";
 import { getDb } from "@/server/db";
 import { deleteObject, listObjects, putObject } from "@/server/storage";
 
@@ -79,7 +79,7 @@ export async function ingestAndKillAfterFirstDocument(
 ): Promise<string> {
   assertScratch(name);
   const proc = Bun.spawn(
-    ["bun", "src/server/run-ingest.ts", "--data-source", name],
+    ["bun", "src/server/ingest/cli.ts", "--data-source", name],
     {
       cwd: path.join(import.meta.dir, "../.."),
       stdout: "pipe",

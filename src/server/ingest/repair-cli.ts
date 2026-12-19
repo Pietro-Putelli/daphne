@@ -10,15 +10,15 @@
 // Run them with no ingest running (see ingest/repair.ts). Exit code 1 when
 // something couldn't be repaired.
 import { parseArgs } from "node:util";
-import { getDb } from "./db";
-import { ingestConcurrency, tikaUrl } from "./env";
+import { getDb } from "@/server/db";
+import { ingestConcurrency, tikaUrl } from "@/server/env";
 import {
   collectStats,
   formatIngestCounts,
   formatIngestEvent,
   reconcile,
   runIngest,
-} from "./ingest";
+} from "./index";
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),

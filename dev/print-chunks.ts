@@ -13,7 +13,7 @@ import {
   tokenizerFor,
   type Tokenizer,
   defaultEmbeddingModel,
-} from "@/server/core";
+} from "@/server/documents";
 import { parseFile } from "@/server/ingest";
 
 // The model data sources embed with; it decides the tokenizer.

@@ -1,7 +1,8 @@
-// Daphne's core: the data sources and document revisions behind ingestion and
+// Documents: the data sources and document revisions behind ingestion and
 // search, the splitter that cuts documents into chunks, the chunks' store in
-// Qdrant, and the writes that keep the two stores in step. Code outside this
-// folder imports from here, never from a file inside it.
+// Qdrant, the writes that keep the two stores in step, and search and browse
+// over them. Code outside this folder imports from here, never from a file
+// inside it.
 export {
   createDataSource,
   findDataSource,
@@ -21,7 +22,7 @@ export {
   type DocumentRevisionId,
   type DocumentRevisionStatus,
   type NewDocumentRevision,
-} from "./documents";
+} from "./revisions";
 export { renderDocumentTree, sectionText, type Section } from "./sections";
 export {
   maxChunkTokens,

@@ -1,6 +1,6 @@
 import { getDb } from "../db";
 import type { DataSource } from "./data-sources";
-import { parseDocumentRevision, type DocumentRevision } from "./documents";
+import { parseDocumentRevision, type DocumentRevision } from "./revisions";
 import { parseText } from "./rows";
 
 // Browsing reads the latest revisions in Postgres: folder listings, title
