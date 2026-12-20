@@ -17,7 +17,7 @@ export type FakeBucket = ReturnType<typeof installFakeBucket>;
  * Replaces `@/server/storage` with an in-memory bucket and returns its
  * controls. `mock.module` replaces the module for the whole `bun test`
  * process, already-imported copies included, so no test sharing the process
- * may need the real bucket (the e2e test runs on its own).
+ * may need the real bucket.
  *
  * As with S3, an object's ETag is its body's MD5 (a single-part upload), and
  * as with the real module, `getObject` returns `body: null` for an object

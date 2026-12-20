@@ -10,9 +10,6 @@ and which shared helper to use.
 - **Integration** (`tests/integration/`): the real Postgres, Qdrant and Tika of
   `compose.test.yaml`, with S3 and OpenAI faked. Run with
   `make test-integration`, or one file with `make test-one FILE=…`.
-- **End to end** (`tests/e2e/`): real S3, OpenAI and Tika, opted into with
-  `DAPHNE_E2E=1`. Add a step here only for behavior that depends on the real
-  provider.
 
 ## Shared helpers: `tests/support/`
 
@@ -26,15 +23,15 @@ and which shared helper to use.
   one section per paragraph, with fixed defaults.
 - `fake-openai.ts`: `fakeOpenAi`, deterministic embeddings for integration
   tests, and the texts sent to them.
-- `scratch.ts`: scratch data sources and their cleanup: `scratch-e2e-…` for
-  the e2e test, seeded in the real bucket, and `scratch-it-…`
-  (`scratchItName`, `createScratchDataSource`, `removeScratchDataSource`)
-  for integration tests, in Postgres and Qdrant only.
+- `scratch.ts`: `scratch-it-…` data sources for integration tests and their
+  cleanup (`scratchItName`, `createScratchDataSource`,
+  `removeScratchDataSource`), in Postgres and Qdrant only, and `sampleDocs`,
+  the path of `dev/sample-docs/`.
 
 Reuse or extend a helper before writing a new one, and document its contract
 in its doc comment. Import fakes in the test files that need them: never
-preload them in `bunfig.toml`, where they would also replace the real
-services of the e2e test. `mock.module` replaces a module for the whole test
+preload them in `bunfig.toml`, where they would replace the real services
+for every test. `mock.module` replaces a module for the whole test
 process, so a file that uses it must not share the process with a test that
 needs the real module. Delete every scratch data source a test creates, even
 when the test fails.

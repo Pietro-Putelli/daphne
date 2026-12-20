@@ -1,4 +1,3 @@
-import { readdir } from "node:fs/promises";
 import path from "node:path";
 import {
   countChunksByDocument,
@@ -10,18 +9,12 @@ import {
   type DataSource,
 } from "@/server/documents";
 import { getDb } from "@/server/db";
-import { deleteObject, listObjects, putObject } from "@/server/storage";
 
-// Scratch data sources for tests, named so the cleanup can't touch anything
-// else: `scratch-e2e-…` for the end-to-end test, each a top-level folder of
-// the real source bucket and a row in Postgres, and `scratch-it-…` for the
-// integration tests, a row in Postgres only.
+// Scratch data sources for integration tests, named `scratch-it-…` so the
+// cleanup can't touch anything else: a row in Postgres and its chunks in
+// Qdrant, with no bucket folder.
 
 export const sampleDocs = path.join(import.meta.dir, "../../dev/sample-docs");
-
-export function scratchName(suffix: string): string {
-  return `scratch-e2e-${crypto.randomUUID().slice(0, 8)}-${suffix}`;
-}
 
 /**
  * A new `scratch-it-…` name, for an integration test's data source. `suffix`
@@ -49,53 +42,9 @@ export async function createScratchDataSource(
 }
 
 function assertScratch(name: string) {
-  if (!/^scratch-(e2e|it)-[0-9a-f]{8}-[a-z]+$/.test(name)) {
+  if (!/^scratch-it-[0-9a-f]{8}-[a-z]+$/.test(name)) {
     throw new Error(`Refusing to touch non-scratch data source ${name}.`);
   }
-}
-
-/** Uploads every file below `dir` to `<name>/<prefix><path>`. */
-export async function seed({
-  name,
-  dir,
-  prefix = "",
-}: {
-  name: string;
-  dir: string;
-  prefix?: string;
-}): Promise<string[]> {
-  assertScratch(name);
-
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  const keys: string[] = [];
-
-  for (const entry of entries) {
-    if (!entry.isFile() || entry.name === ".DS_Store") continue;
-
-    const file = path.join(entry.parentPath, entry.name);
-    const relative = path.relative(dir, file).split(path.sep).join("/");
-    const key = `${name}/${prefix}${relative}`;
-
-    await putObject({
-      key,
-      body: await Bun.file(file).bytes(),
-      contentType: "application/octet-stream",
-    });
-    keys.push(key);
-  }
-
-  return keys;
-}
-
-/** Deletes the scratch data source's bucket objects, chunks and rows. */
-export async function removeScratch(name: string): Promise<void> {
-  assertScratch(name);
-
-  for await (const object of listObjects({ prefix: `${name}/` })) {
-    await deleteObject(object.key);
-  }
-
-  await removeScratchDataSource(name);
 }
 
 /**
@@ -121,36 +70,4 @@ export async function removeScratchDataSource(name: string): Promise<void> {
   const sql = getDb();
   await sql`DELETE FROM documents WHERE data_source_id = ${dataSource.id}`;
   await sql`DELETE FROM data_sources WHERE id = ${dataSource.id}`;
-}
-
-/** Runs `bun run ingest` for one data source and SIGKILLs it after its first created document. */
-export async function ingestAndKillAfterFirstDocument(
-  name: string,
-): Promise<string> {
-  assertScratch(name);
-
-  const proc = Bun.spawn(["bun", "cli/ingest.ts", "--data-source", name], {
-    cwd: path.join(import.meta.dir, "../.."),
-    stdout: "pipe",
-    stderr: "ignore",
-    env: { ...process.env, INGEST_CONCURRENCY: "1" },
-  });
-
-  const decoder = new TextDecoder();
-  let output = "";
-  const reader = proc.stdout.getReader();
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    output += decoder.decode(value);
-    if (/^created: /m.test(output)) {
-      proc.kill("SIGKILL");
-      break;
-    }
-  }
-
-  await proc.exited;
-  return output;
 }

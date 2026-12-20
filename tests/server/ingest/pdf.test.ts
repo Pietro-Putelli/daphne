@@ -14,7 +14,8 @@ import { fakeFetch, type FetchAnswer } from "../../support/fake-fetch";
 
 // PDFs go to Tika, faked here by stubbing `fetch` with the JSON Tika's
 // `/tika/html` endpoint answers; waits between attempts are skipped by
-// stubbing `Bun.sleep`. The real Tika is exercised by the e2e test.
+// stubbing `Bun.sleep`. The real Tika is exercised by the
+// ingest integration tests.
 
 const originalTikaUrl = process.env.TIKA_URL;
 const pdfBytes = new TextEncoder().encode("%PDF-1.7 stand-in bytes");
