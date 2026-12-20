@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "bun --bun next typegen && tsc --noEmit",
     "test": "bun test",
+    "mutation": "stryker run",
     "db:migrate": "bun run cli/db-migrate.ts",
     "qdrant:init": "bun run cli/qdrant-init.ts",
     "ingest": "bun run cli/ingest.ts",
@@ -42,6 +43,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.1.1",
     "@types/bun": "^1.4.5",
     "@types/mdast": "4.0.4",
     "@types/node": "^22",
