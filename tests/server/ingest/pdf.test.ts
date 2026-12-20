@@ -68,12 +68,11 @@ describe("parseFile with a PDF", () => {
       "\n$pdfPage: 3/3\n",
     ]);
     expect(pages[0].content).toBe("R&D budget\n\nSecond paragraph\n");
-    // Blocks start lines of their own; long runs of empty lines shrink.
-    expect(pages[1].content).toStartWith("Restore\n");
-    expect(pages[1].content).toContain("Stop writes\n");
-    expect(pages[1].content).toContain("Promote\n");
-    expect(pages[1].content).not.toContain("\n\n\n\n\n");
-    expect(pages[1].content).toEndWith("b\n");
+    // Blocks start lines of their own, a blank line apart as on page 1; the
+    // run of empty paragraphs between a and b shrinks to that one blank line.
+    expect(pages[1].content).toBe(
+      "Restore\n\nStop writes\n\nPromote\n\na\n\nb\n",
+    );
   });
 
   test("the title is the PDF's own, else the file name", async () => {

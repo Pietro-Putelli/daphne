@@ -12,9 +12,6 @@ import {
   findLatestRevision,
   readChunkPoints,
   recordRevision,
-  renderDocumentTree,
-  splitDocument,
-  tokenizerFor,
   updateChunkMetadata,
   upsertDocument,
   writeChunkPoints,
@@ -26,7 +23,8 @@ import {
 } from "@/server/documents";
 import { getDb } from "@/server/db";
 import { qdrantUrl, tikaUrl } from "@/server/env";
-import { fakeOpenAi } from "../../support/fake-openai";
+import { documentInput } from "../../support/documents";
+import { embeddingFailsMarker, fakeOpenAi } from "../../support/fake-openai";
 import {
   createScratchDataSource,
   removeScratchDataSource,
@@ -76,49 +74,27 @@ const paragraphs = [
 
 function documentOf(
   documentId: string,
-  changes: Partial<Omit<DocumentInput, "content">> & {
+  changes: Partial<Omit<DocumentInput, "documentId" | "content">> & {
     paragraphs?: string[];
   } = {},
 ): DocumentInput {
-  const { paragraphs: texts = paragraphs, ...fields } = changes;
-
-  return {
-    documentId,
+  return documentInput(documentId, {
     title: "Database failover",
-    author: null,
-    content: {
-      prefix: null,
-      content: null,
-      sections: texts.map((text) => ({
-        prefix: null,
-        content: `${text}\n`,
-        sections: [],
-      })),
-    },
-    mimeType: "text/markdown",
     tags: ["runbook"],
-    sourceUpdatedAt: new Date("2026-12-01T10:00:00Z"),
-    s3Etag: '"etag-1"',
-    ...fields,
-  };
+    paragraphs,
+    ...changes,
+  });
 }
 
-/** The chunks the document must have in Qdrant: what the splitter makes of it. */
-function expectedChunks(source: DataSource, document: DocumentInput) {
-  const tokenizer = tokenizerFor(source.embeddingModel);
-  if (!tokenizer) throw new Error("no tokenizer");
-
-  const split = splitDocument({
-    tree: renderDocumentTree(document),
-    tokenizer,
-    maxTokens: source.maxChunkSize,
-  });
-  if (split.kind !== "split") throw new Error(split.kind);
-
-  return split.chunks.map(({ chunkIndex, chunkHash, text }) => ({
+/**
+ * The chunks a document of these paragraphs must have with 64-token chunks:
+ * one per paragraph, in order, each starting with the title. Written out
+ * rather than asked of the splitter, so a splitter bug can't hide here.
+ */
+function chunksOf(title: string, texts: string[]) {
+  return texts.map((text, chunkIndex) => ({
     chunkIndex,
-    chunkHash,
-    text,
+    text: `$title: ${title}\n${text}\n`,
   }));
 }
 
@@ -137,9 +113,10 @@ async function storedChunks(documentId: string) {
 }
 
 async function storedChunkTexts(documentId: string) {
-  return (await storedChunks(documentId)).map(
-    ({ chunkIndex, chunkHash, text }) => ({ chunkIndex, chunkHash, text }),
-  );
+  return (await storedChunks(documentId)).map(({ chunkIndex, text }) => ({
+    chunkIndex,
+    text,
+  }));
 }
 
 async function latestRevision(documentId: string): Promise<DocumentRevision> {
@@ -192,20 +169,18 @@ async function restoreRevision(revision: DocumentRevision) {
 }
 
 describe("upsertDocument", () => {
-  test("a new document's chunks are the splitter's, and its row counts them", async () => {
+  test("a new document gets one chunk per paragraph under its title, and a row counting them", async () => {
     const documentId = "runbooks/create.md";
     // The first paragraph twice: one chunk text, embedded once.
-    const document = documentOf(documentId, {
-      paragraphs: [paragraphs[0], paragraphs[1], paragraphs[0]],
-    });
+    const texts = [paragraphs[0], paragraphs[1], paragraphs[0]];
+    const document = documentOf(documentId, { paragraphs: texts });
 
     const result = await upsertDocument({ dataSource: smallChunks, document });
 
     if (result.kind !== "created") {
       throw new Error(result.kind);
     }
-    const expected = expectedChunks(smallChunks, document);
-    expect(expected).toHaveLength(3);
+    const expected = chunksOf("Database failover", texts);
     expect(await storedChunkTexts(documentId)).toEqual(expected);
 
     const payload = (await storedChunks(documentId))[0];
@@ -262,10 +237,13 @@ describe("upsertDocument", () => {
 
     expect(openAi.takeReceived()).toEqual([]);
 
-    for (const chunk of await storedChunks(documentId)) {
-      expect(chunk.tags).toEqual(["runbook", "database"]);
-      expect(chunk.sourceUpdatedAt).toEqual(updatedAt);
-    }
+    const chunks = await storedChunks(documentId);
+    expect(chunks.map(({ tags }) => tags)).toEqual(
+      paragraphs.map(() => ["runbook", "database"]),
+    );
+    expect(chunks.map(({ sourceUpdatedAt }) => sourceUpdatedAt)).toEqual(
+      paragraphs.map(() => updatedAt),
+    );
 
     expect(result.revision.id).not.toBe(revisionOf(first).id);
     expect(result.revision).toMatchObject({
@@ -301,7 +279,7 @@ describe("upsertDocument", () => {
       throw new Error(result.kind);
     }
 
-    const expected = expectedChunks(smallChunks, editedDocument);
+    const expected = chunksOf("Database failover", edited);
 
     expect(openAi.takeReceived()).toEqual([expected[1].text]);
     expect(result.embeddedChunks + result.reusedChunks).toBe(expected.length);
@@ -324,7 +302,7 @@ describe("upsertDocument", () => {
     expect(shorter.revision.chunkCount).toBe(2);
 
     expect(await storedChunkTexts(documentId)).toEqual(
-      expectedChunks(smallChunks, shortened),
+      chunksOf("Database failover", edited.slice(0, 2)),
     );
   });
 
@@ -346,12 +324,10 @@ describe("upsertDocument", () => {
       throw new Error(result.kind);
     }
 
+    const expected = chunksOf("Promoting the replica", paragraphs);
     expect(result.reusedChunks).toBe(0);
-    expect(openAi.takeReceived()).toHaveLength(paragraphs.length);
-
-    expect(await storedChunkTexts(documentId)).toEqual(
-      expectedChunks(smallChunks, renamed),
-    );
+    expect(openAi.takeReceived()).toEqual(expected.map(({ text }) => text));
+    expect(await storedChunkTexts(documentId)).toEqual(expected);
   });
 
   test("text over 5 MB and headings that fill a chunk write nothing", async () => {
@@ -365,10 +341,14 @@ describe("upsertDocument", () => {
     const chunksBefore = await storedChunkTexts(documentId);
     openAi.takeReceived();
 
+    // Starts with the fake's failure marker: if the cap let it through, the
+    // first embedding request fails at once instead of embedding 5.5 MB.
     const huge = await upsertDocument({
       dataSource: smallChunks,
       document: documentOf(documentId, {
-        paragraphs: ["word ".repeat(1.1 * 1024 * 1024)],
+        paragraphs: [
+          `${embeddingFailsMarker} ${"word ".repeat(1.1 * 1024 * 1024)}`,
+        ],
       }),
     });
 
@@ -423,14 +403,16 @@ describe("upsertDocument after a crash between the stores", () => {
       document: documentOf(documentId),
     });
 
-    const edited = documentOf(documentId, {
-      paragraphs: [
-        ...paragraphs.slice(0, 3),
-        "A new closing paragraph that replaces the summary step, asking the team to review the failover runbook together during the next weekly operations meeting.",
-      ],
-    });
+    const editedParagraphs = [
+      ...paragraphs.slice(0, 3),
+      "A new closing paragraph that replaces the summary step, asking the team to review the failover runbook together during the next weekly operations meeting.",
+    ];
+    const edited = documentOf(documentId, { paragraphs: editedParagraphs });
 
-    await upsertDocument({ dataSource: smallChunks, document: edited });
+    const written = await upsertDocument({
+      dataSource: smallChunks,
+      document: edited,
+    });
     // Postgres back to the first revision: Qdrant is ahead of it.
     await restoreRevision(revisionOf(first));
     openAi.takeReceived();
@@ -447,11 +429,11 @@ describe("upsertDocument after a crash between the stores", () => {
     expect(result.embeddedChunks).toBe(0);
     expect(openAi.takeReceived()).toEqual([]);
 
-    expect((await latestRevision(documentId)).contentHash).not.toBe(
-      revisionOf(first).contentHash,
+    expect((await latestRevision(documentId)).contentHash).toBe(
+      revisionOf(written).contentHash,
     );
     expect(await storedChunkTexts(documentId)).toEqual(
-      expectedChunks(smallChunks, edited),
+      chunksOf("Database failover", editedParagraphs),
     );
   });
 
@@ -461,13 +443,15 @@ describe("upsertDocument after a crash between the stores", () => {
 
     await upsertDocument({ dataSource: smallChunks, document });
     await deleteChunkPoints({ dataSource, filter: { documentId } });
+    openAi.takeReceived();
 
     const result = await upsertDocument({ dataSource: smallChunks, document });
 
+    // The vectors went with the chunks: every chunk is embedded again.
+    const expected = chunksOf("Database failover", paragraphs);
     expect(result.kind).toBe("updated");
-    expect(await storedChunkTexts(documentId)).toEqual(
-      expectedChunks(smallChunks, document),
-    );
+    expect(openAi.takeReceived()).toEqual(expected.map(({ text }) => text));
+    expect(await storedChunkTexts(documentId)).toEqual(expected);
     expect((await latestRevision(documentId)).chunkCount).toBe(
       paragraphs.length,
     );
@@ -495,7 +479,8 @@ describe("upsertDocument after a crash between the stores", () => {
     expect(redone.kind).toBe("metadata-updated");
     expect((await latestRevision(documentId)).tags).toEqual(["database"]);
 
-    // The file went back to its old tags: the payload follows the row.
+    // Another crashed update left other tags on the chunks, and the file
+    // still matches the row: the chunks are put back in line with it.
     await updateChunkMetadata({
       dataSource,
       filter: { documentId },
@@ -508,9 +493,9 @@ describe("upsertDocument after a crash between the stores", () => {
     });
 
     expect(undone.kind).toBe("unchanged");
-    for (const chunk of await storedChunks(documentId)) {
-      expect(chunk.tags).toEqual(["database"]);
-    }
+    expect((await storedChunks(documentId)).map(({ tags }) => tags)).toEqual(
+      paragraphs.map(() => ["database"]),
+    );
     expect(openAi.takeReceived()).toEqual([]);
   });
 
@@ -564,7 +549,7 @@ describe("upsertDocument after a crash between the stores", () => {
     if (result.kind !== "updated") throw new Error(result.kind);
     expect(result.embeddedChunks).toBe(0);
     expect(await storedChunkTexts(documentId)).toEqual(
-      expectedChunks(smallChunks, document),
+      chunksOf("Database failover", paragraphs),
     );
   });
 });

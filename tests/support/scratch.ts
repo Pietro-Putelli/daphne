@@ -24,16 +24,28 @@ export function scratchName(suffix: string): string {
 }
 
 /**
+ * A new `scratch-it-…` name, for an integration test's data source. `suffix`
+ * is lower-case letters only. Remove the data source with
+ * `removeScratchDataSource`, in an `afterAll`.
+ */
+export function scratchItName(suffix: string): string {
+  const name = `scratch-it-${crypto.randomUUID().slice(0, 8)}-${suffix}`;
+  assertScratch(name);
+
+  return name;
+}
+
+/**
  * Creates a `scratch-it-…` data source straight in Postgres, with no bucket
  * folder. Remove it with `removeScratchDataSource`, in an `afterAll`.
  */
 export async function createScratchDataSource(
   suffix: string,
 ): Promise<DataSource> {
-  const name = `scratch-it-${crypto.randomUUID().slice(0, 8)}-${suffix}`;
-  assertScratch(name);
-
-  return createDataSource({ name, embeddingModel: defaultEmbeddingModel });
+  return createDataSource({
+    name: scratchItName(suffix),
+    embeddingModel: defaultEmbeddingModel,
+  });
 }
 
 function assertScratch(name: string) {

@@ -123,12 +123,15 @@ describe("embedTexts", () => {
     ];
 
     for (const answer of answers) {
+      fetchMock.mockClear();
       fetchMock.mockResolvedValueOnce(Response.json(answer));
       const embedding = embedTexts({
         embeddingModel: model,
         texts: ["first", "second"],
       });
       await expect(embedding).rejects.toThrow();
+      // Not a rate limit, server error or timeout: it fails at once.
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     }
   });
 

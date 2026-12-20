@@ -22,12 +22,14 @@ and which shared helper to use.
   without an answer fails, so nothing reaches a real provider. Integration
   tests pass the test services as `realOrigins`, which still reach the real
   `fetch`.
+- `documents.ts`: `documentInput`, a parsed document for `upsertDocument`,
+  one section per paragraph, with fixed defaults.
 - `fake-openai.ts`: `fakeOpenAi`, deterministic embeddings for integration
   tests, and the texts sent to them.
 - `scratch.ts`: scratch data sources and their cleanup: `scratch-e2e-…` for
   the e2e test, seeded in the real bucket, and `scratch-it-…`
-  (`createScratchDataSource`, `removeScratchDataSource`) for integration
-  tests, in Postgres and Qdrant only.
+  (`scratchItName`, `createScratchDataSource`, `removeScratchDataSource`)
+  for integration tests, in Postgres and Qdrant only.
 
 Reuse or extend a helper before writing a new one, and document its contract
 in its doc comment. Import fakes in the test files that need them: never

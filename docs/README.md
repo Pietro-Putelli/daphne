@@ -70,3 +70,7 @@ DAPHNE_E2E=1 bun test tests/e2e
 ```
 
 It embeds the sample documents a few times: well under a cent per run.
+
+Run it on its own, as above. The ingest integration test replaces
+`@/server/storage` with an in-memory bucket for the whole `bun test` process,
+so `DAPHNE_E2E=1 bun test` would run the e2e test against that fake bucket.

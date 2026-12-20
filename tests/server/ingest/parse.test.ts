@@ -105,8 +105,23 @@ describe("parseDocument", () => {
       ...new TextEncoder().encode("# Guide\r\n\r\nLine one.\r\nLine two.\r\n"),
     ]);
 
-    expect(parseDocument({ fileName: "a.md", bytes: windows })).toEqual(
-      parse("a.md", "# Guide\n\nLine one.\nLine two.\n"),
-    );
+    // Without the mark and the \r, the heading gives the title and is left
+    // out of the tree, and the two lines stay one paragraph.
+    expect(parseDocument({ fileName: "a.md", bytes: windows })).toEqual({
+      kind: "parsed",
+      document: {
+        mimeType: "text/markdown",
+        title: "Guide",
+        tags: [],
+        author: null,
+        content: {
+          prefix: null,
+          content: null,
+          sections: [
+            { prefix: null, content: "Line one.\nLine two.\n", sections: [] },
+          ],
+        },
+      },
+    });
   });
 });
