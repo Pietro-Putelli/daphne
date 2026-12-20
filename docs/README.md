@@ -65,8 +65,8 @@ credentials (from `.env`) and the test services (Postgres, Qdrant, Tika
 from `compose.test.yaml`, reached through `.env.test`):
 
 ```sh
-bun run test:services
-DAPHNE_E2E=1 bun test tests/e2e
+make test-e2e
+# or: bun run test:services && DAPHNE_E2E=1 bun test tests/e2e
 ```
 
 It embeds the sample documents a few times: well under a cent per run.
