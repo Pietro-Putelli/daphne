@@ -61,6 +61,9 @@ export async function createChunkCollections(): Promise<
 
     if (!exists) {
       await client.createCollection(collection, {
+        // OpenAI vectors are already unit length, so Cosine ranks like Dot;
+        // it guards against a model whose vectors aren't, where Dot would let
+        // vector length skew the ranking.
         vectors: { size: dimensions, distance: "Cosine" },
         hnsw_config: { m: 0, payload_m: 16 },
       });
