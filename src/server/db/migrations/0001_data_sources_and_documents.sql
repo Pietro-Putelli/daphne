@@ -8,6 +8,17 @@ CREATE TABLE data_sources (
   -- renaming the data source never touches its points.
   uid             text NOT NULL UNIQUE,
   embedding_model text NOT NULL,
+  -- Whether ingest asks Tika to OCR PDF pages that have no text layer. Off by
+  -- default: OCR is slow and only helps scanned documents. Changing it does
+  -- not re-read files already ingested; `bun run rechunk` does.
+  ocr_enabled     boolean NOT NULL DEFAULT false,
+  -- The most tokens a chunk of this data source may hold. Changing it changes
+  -- nothing until `bun run rechunk --data-source <name>` re-splits every
+  -- document (unchanged chunk texts keep their vectors). At most 2048: the
+  -- embedder sends 128 chunks per request, and 128 x 2048 tokens stays under
+  -- the embedding API's per-request limit.
+  max_chunk_size  integer NOT NULL DEFAULT 512
+    CHECK (max_chunk_size BETWEEN 64 AND 2048),
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 
@@ -49,3 +60,28 @@ CREATE UNIQUE INDEX documents_one_latest
 
 CREATE INDEX documents_history
   ON documents (data_source_id, document_id, created_at DESC);
+
+-- Browsing reads the latest revisions only, so every index is partial on
+-- status = 'latest': superseded and deleted revisions stay out of them, and
+-- a query must repeat that condition for Postgres to use them.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Everything under a folder, at any depth: parents @> ARRAY['runbooks/'].
+CREATE INDEX documents_latest_parents
+  ON documents USING GIN (parents) WHERE status = 'latest';
+
+-- A folder's direct documents, one page at a time: parents[2] is the nearest
+-- folder, or the data source name for a document at the root; document_id
+-- makes each page a range scan in listing order.
+CREATE INDEX documents_latest_parent
+  ON documents (data_source_id, (parents[2]), document_id)
+  WHERE status = 'latest';
+
+-- Title search by substring (ILIKE '%q%') and by trigram similarity (q <%
+-- title), which tolerates typos.
+CREATE INDEX documents_latest_title
+  ON documents USING GIN (title gin_trgm_ops) WHERE status = 'latest';
+
+-- Tag filters: tags && ARRAY['runbook', 'incident'].
+CREATE INDEX documents_latest_tags
+  ON documents USING GIN (tags) WHERE status = 'latest';
