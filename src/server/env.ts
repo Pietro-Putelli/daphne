@@ -49,6 +49,21 @@ export function openAiApiKey(value: string | undefined): string {
   return value;
 }
 
+/**
+ * The model that answers questions, as `<provider>:<model>`. Whether the
+ * provider exists is checked by `llmClientFor`, which knows the adapters.
+ */
+export function answerModelSpec(value: string | undefined): string {
+  if (value === undefined || value === "") return "anthropic:claude-opus-5-5";
+
+  if (!/^[a-z][a-z0-9-]*:[A-Za-z0-9._-]+$/.test(value)) {
+    throw new Error(
+      "ANSWER_MODEL must be <provider>:<model>, e.g. anthropic:claude-opus-5-5.",
+    );
+  }
+  return value;
+}
+
 /** Files ingest processes at once; 4 unless INGEST_CONCURRENCY says otherwise. */
 export function ingestConcurrency(value: string | undefined): number {
   if (value === undefined || value === "") return 4;

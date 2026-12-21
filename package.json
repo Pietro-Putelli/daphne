@@ -17,6 +17,7 @@
     "qdrant:init": "bun run cli/qdrant-init.ts",
     "ingest": "bun run cli/ingest.ts",
     "search": "bun run cli/search.ts",
+    "llm": "bun run cli/dev/llm.ts",
     "reconcile": "bun run cli/repair.ts reconcile",
     "rechunk": "bun run cli/repair.ts rechunk",
     "stats": "bun run cli/repair.ts stats",
@@ -28,6 +29,7 @@
     "test:services": "docker compose -f compose.test.yaml up -d --wait && NODE_ENV=test bun run cli/db-migrate.ts && NODE_ENV=test bun run cli/qdrant-init.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
     "@aws-sdk/client-s3": "3.1191.0",
     "@qdrant/js-client-rest": "1.18.0",
     "htmlparser2": "9.1.0",
@@ -39,6 +41,7 @@
     "micromark-extension-frontmatter": "2.0.0",
     "micromark-extension-gfm": "3.0.0",
     "next": "16.4.6",
+    "openai": "7.80.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
