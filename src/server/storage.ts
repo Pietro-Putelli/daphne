@@ -11,9 +11,17 @@ import {
 import { awsRegion, sourcesBucket } from "./env";
 
 /**
- * One file in the source-document bucket (`SOURCES_BUCKET`).
+ * Where the source files live in the bucket (`SOURCES_BUCKET`):
+ * `sources/<data source>/<path inside the data source>`, which ingest reads
+ * (src/server/ingest/run.ts). Only keys under it are source files, so ingest
+ * never takes another object Daphne writes for a data source folder.
+ */
+export const sourcesPrefix = "sources/";
+
+/**
+ * One object in the bucket.
  *
- * `key` is the full object path: `<data_source>/<path inside the data source>`.
+ * `key` is the full object path, prefix included (see `sourcesPrefix`).
  * `etag` changes whenever the bytes change. It equals the content's MD5 only
  * for single-part uploads to a bucket encrypted with SSE-S3, as
  * `putObject` does; multipart uploads and KMS encryption give other values.

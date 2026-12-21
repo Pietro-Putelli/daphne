@@ -120,6 +120,7 @@ export function installFakeBucket() {
   }
 
   mock.module("@/server/storage", () => ({
+    sourcesPrefix: "sources/",
     listObjects,
     headObject,
     getObject,

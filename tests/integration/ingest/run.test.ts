@@ -106,61 +106,71 @@ describe("runIngest", () => {
   test("skips files that can't be documents, and makes data sources of folders with one that can", async () => {
     const docs = newFolder("docs");
     const config = newFolder("config");
-    const rootKey = `${scratchItName("root")}.md`;
-    bucket.put({ key: `${docs}/runbooks/`, body: "" });
+    const rootKey = `sources/${scratchItName("root")}.md`;
+    // The layout before sources/: outside it, so not a source file at all.
+    const outsideKey = `${docs}/runbooks/outside.md`;
+    bucket.put({ key: `sources/${docs}/runbooks/`, body: "" });
     bucket.put({
-      key: `${docs}/runbooks/failover.md`,
+      key: `sources/${docs}/runbooks/failover.md`,
       body: markdown("Failover", "Promote the replica in the second zone."),
     });
-    bucket.put({ key: `${docs}/.drafts/plan.md`, body: markdown("Plan", "x") });
-    bucket.put({ key: `${docs}/runbooks/.notes.md`, body: "x" });
-    bucket.put({ key: `${docs}/runbooks//pager.md`, body: "x" });
-    bucket.put({ key: `${docs}/services/owners.yaml`, body: "a: b" });
-    bucket.put({ key: `${config}/settings.yaml`, body: "a: b" });
+    bucket.put({
+      key: `sources/${docs}/.drafts/plan.md`,
+      body: markdown("Plan", "x"),
+    });
+    bucket.put({ key: `sources/${docs}/runbooks/.notes.md`, body: "x" });
+    bucket.put({ key: `sources/${docs}/runbooks//pager.md`, body: "x" });
+    bucket.put({ key: `sources/${docs}/services/owners.yaml`, body: "a: b" });
+    bucket.put({ key: `sources/${config}/settings.yaml`, body: "a: b" });
     bucket.put({ key: rootKey, body: "x" });
+    bucket.put({ key: outsideKey, body: markdown("Outside", "x") });
 
-    // The whole bucket: a key at its root is only listed then. Data sources
-    // of other test files are gone by now, as files run one after another.
+    // The whole bucket: a key directly under sources/ is only listed then.
+    // Data sources of other test files are gone by now, as files run one
+    // after another.
     const report = await runIngest({ concurrency: 4 });
     bucket.remove(rootKey);
+    bucket.remove(outsideKey);
 
     const ours = report.events.filter(
       ({ key }) =>
         key === rootKey ||
-        key.startsWith(`${docs}/`) ||
-        key.startsWith(`${config}/`),
+        key === outsideKey ||
+        key.startsWith(`sources/${docs}/`) ||
+        key.startsWith(`sources/${config}/`),
     );
-    // The folder marker `runbooks/` is not a file: it isn't even skipped.
+    // The folder marker `runbooks/` is not a file, and a key outside
+    // sources/ is not listed: neither is even skipped.
     expectEvents(ours, [
       {
         outcome: "skipped",
         key: rootKey,
         detail: "not inside a data source folder",
       },
-      created(`${docs}/runbooks/failover.md`),
+      created(`sources/${docs}/runbooks/failover.md`),
       {
         outcome: "skipped",
-        key: `${docs}/.drafts/plan.md`,
+        key: `sources/${docs}/.drafts/plan.md`,
         detail: "hidden file or folder",
       },
       {
         outcome: "skipped",
-        key: `${docs}/runbooks/.notes.md`,
+        key: `sources/${docs}/runbooks/.notes.md`,
         detail: "hidden file or folder",
       },
       {
         outcome: "skipped",
-        key: `${docs}/runbooks//pager.md`,
+        key: `sources/${docs}/runbooks//pager.md`,
         detail: "invalid path",
       },
       {
         outcome: "skipped",
-        key: `${docs}/services/owners.yaml`,
+        key: `sources/${docs}/services/owners.yaml`,
         detail: "unsupported file type",
       },
       {
         outcome: "skipped",
-        key: `${config}/settings.yaml`,
+        key: `sources/${config}/settings.yaml`,
         detail: "unsupported file type",
       },
     ]);
@@ -178,9 +188,13 @@ describe("runIngest", () => {
     const name = newFolder("changes");
     const firstUpload = new Date("2026-12-01T10:00:00Z");
     const body = markdown("Alpha", "Rotate the signing keys every quarter.");
-    bucket.put({ key: `${name}/a.md`, body, lastModified: firstUpload });
     bucket.put({
-      key: `${name}/b.md`,
+      key: `sources/${name}/a.md`,
+      body,
+      lastModified: firstUpload,
+    });
+    bucket.put({
+      key: `sources/${name}/b.md`,
       body: markdown("Beta", "Page the database owner first."),
       lastModified: firstUpload,
     });
@@ -196,15 +210,15 @@ describe("runIngest", () => {
 
     // Same bytes, uploaded again later: only the update time changes.
     const touched = new Date("2026-12-02T10:00:00Z");
-    bucket.put({ key: `${name}/a.md`, body, lastModified: touched });
+    bucket.put({ key: `sources/${name}/a.md`, body, lastModified: touched });
 
     const third = await ingest(name);
 
     expect(third.events).toEqual([
-      { outcome: "metadata-updated", key: `${name}/a.md` },
+      { outcome: "metadata-updated", key: `sources/${name}/a.md` },
     ]);
     expect(third.counts.unchanged).toBe(1);
-    expect(bucket.takeDownloads()).toEqual([`${name}/a.md`]);
+    expect(bucket.takeDownloads()).toEqual([`sources/${name}/a.md`]);
     expect(openAi.takeReceived()).toEqual([]);
     expect((await latestOf(name)).get("a.md")?.sourceUpdatedAt).toEqual(
       touched,
@@ -215,7 +229,7 @@ describe("runIngest", () => {
     const name = newFolder("deletions");
     for (const file of ["keep.md", "gone.md", "racing.md"]) {
       bucket.put({
-        key: `${name}/${file}`,
+        key: `sources/${name}/${file}`,
         body: markdown(file, `About ${file}.`),
       });
     }
@@ -231,31 +245,31 @@ describe("runIngest", () => {
           paragraphs: [`About ${documentId}.`],
         }),
       });
-      bucket.put({ key: `${name}/${documentId}`, body: "x" });
+      bucket.put({ key: `sources/${name}/${documentId}`, body: "x" });
     }
-    bucket.remove(`${name}/gone.md`);
+    bucket.remove(`sources/${name}/gone.md`);
     // Written while the listing ran: HEAD finds it.
-    bucket.hideFromListing(`${name}/racing.md`);
+    bucket.hideFromListing(`sources/${name}/racing.md`);
 
     const report = await ingest(name);
 
     expectEvents(report.events, [
       {
         outcome: "skipped",
-        key: `${name}/.drafts/plan.md`,
+        key: `sources/${name}/.drafts/plan.md`,
         detail: "hidden file or folder",
       },
-      { outcome: "deleted", key: `${name}/.drafts/plan.md` },
+      { outcome: "deleted", key: `sources/${name}/.drafts/plan.md` },
       {
         outcome: "skipped",
-        key: `${name}/services/owners.yaml`,
+        key: `sources/${name}/services/owners.yaml`,
         detail: "unsupported file type",
       },
-      { outcome: "deleted", key: `${name}/services/owners.yaml` },
-      { outcome: "deleted", key: `${name}/gone.md` },
+      { outcome: "deleted", key: `sources/${name}/services/owners.yaml` },
+      { outcome: "deleted", key: `sources/${name}/gone.md` },
       {
         outcome: "skipped",
-        key: `${name}/racing.md`,
+        key: `sources/${name}/racing.md`,
         detail: "created during the run",
       },
     ]);
@@ -276,8 +290,8 @@ describe("runIngest", () => {
 
   test("a file deleted or grown past the cap after the listing is left for the next pass", async () => {
     const name = newFolder("racing");
-    const vanishing = `${name}/vanishing.md`;
-    const growing = `${name}/growing.md`;
+    const vanishing = `sources/${name}/vanishing.md`;
+    const growing = `sources/${name}/growing.md`;
     bucket.put({
       key: vanishing,
       body: markdown("Vanishing", "First version."),
@@ -328,35 +342,43 @@ describe("runIngest", () => {
     const overPdf = 50 * 1024 * 1024 + 1;
     // The listed sizes are the fake's: the bodies stay small.
     bucket.put({
-      key: `${name}/big.md`,
+      key: `sources/${name}/big.md`,
       body: markdown("Big", "x"),
       sizeBytes: overText,
     });
-    bucket.put({ key: `${name}/huge.pdf`, body: pdf, sizeBytes: overPdf });
+    bucket.put({
+      key: `sources/${name}/huge.pdf`,
+      body: pdf,
+      sizeBytes: overPdf,
+    });
     // Over the text cap but under the PDF cap: a PDF's text is much smaller.
-    bucket.put({ key: `${name}/mid.pdf`, body: pdf, sizeBytes: overText });
+    bucket.put({
+      key: `sources/${name}/mid.pdf`,
+      body: pdf,
+      sizeBytes: overText,
+    });
 
     const report = await ingest(name);
 
     expectEvents(report.events, [
       {
         outcome: "too-large",
-        key: `${name}/big.md`,
+        key: `sources/${name}/big.md`,
         detail: `${overText} bytes`,
       },
       {
         outcome: "too-large",
-        key: `${name}/huge.pdf`,
+        key: `sources/${name}/huge.pdf`,
         detail: `${overPdf} bytes`,
       },
-      created(`${name}/mid.pdf`),
+      created(`sources/${name}/mid.pdf`),
     ]);
-    expect(bucket.takeDownloads()).toEqual([`${name}/mid.pdf`]);
+    expect(bucket.takeDownloads()).toEqual([`sources/${name}/mid.pdf`]);
   });
 
   test("files that can't be parsed say why, and a readable earlier version stays searchable", async () => {
     const name = newFolder("unparsed");
-    const notes = `${name}/notes.md`;
+    const notes = `sources/${name}/notes.md`;
     bucket.put({
       key: notes,
       body: markdown("Notes", "Escalate after ten minutes."),
@@ -369,7 +391,7 @@ describe("runIngest", () => {
       body: `---\ntitle: [unclosed\n---\n${markdown("Notes", "Escalate.")}`,
     });
     bucket.put({
-      key: `${name}/scan.pdf`,
+      key: `sources/${name}/scan.pdf`,
       body: await Bun.file(
         path.join(
           sampleDocs,
@@ -389,7 +411,7 @@ describe("runIngest", () => {
       },
       {
         outcome: "not-parsed",
-        key: `${name}/scan.pdf`,
+        key: `sources/${name}/scan.pdf`,
         detail: "no text extracted (a scan? enable OCR for the data source)",
       },
     ]);
@@ -406,8 +428,8 @@ describe("runIngest", () => {
 
   test("a file that fails doesn't stop the others, and a failed download is retried", async () => {
     const name = newFolder("failures");
-    const poison = `${name}/poison.md`;
-    const flaky = `${name}/flaky.md`;
+    const poison = `sources/${name}/poison.md`;
+    const flaky = `sources/${name}/flaky.md`;
     bucket.put({
       key: poison,
       body: markdown("Poison", `Contains ${embeddingFailsMarker}.`),
@@ -417,7 +439,7 @@ describe("runIngest", () => {
       body: markdown("Flaky", "Arrives on the second try."),
     });
     bucket.put({
-      key: `${name}/good.md`,
+      key: `sources/${name}/good.md`,
       body: markdown("Good", "Arrives at once."),
     });
     bucket.failNextDownload(flaky);
@@ -438,7 +460,7 @@ describe("runIngest", () => {
         detail: expect.stringContaining("Embedding failed"),
       },
       created(flaky),
-      created(`${name}/good.md`),
+      created(`sources/${name}/good.md`),
     ]);
     // The embedder already retried what it could: the file is not tried again.
     const downloads = bucket.takeDownloads();

@@ -16,6 +16,7 @@ import {
   getObject,
   headObject,
   listObjects,
+  sourcesPrefix,
   type StoredObject,
 } from "@/server/storage";
 import {
@@ -51,7 +52,7 @@ export type IngestOutcome =
 /** What happened to one bucket key, or one document no longer in it. */
 export type IngestEvent = {
   outcome: IngestOutcome;
-  /** The bucket key, `<data source>/<document id>`. */
+  /** The bucket key, `sources/<data source>/<document id>`. */
   key: string;
   /** Why, for skipped, not parsed, too large and failed keys. */
   detail?: string;
@@ -193,7 +194,7 @@ export async function runIngest({
     names.add(dataSourceName);
   } else if (names.size === 0) {
     throw new Error(
-      `No data source named ${dataSourceName}, and no files to ingest under ${dataSourceName}/.`,
+      `No data source named ${dataSourceName}, and no files to ingest under ${sourcesPrefix}${dataSourceName}/.`,
     );
   }
 
@@ -242,7 +243,9 @@ export async function runIngest({
 
       // Still in the bucket, but skipped above (now hidden, or a type
       // Daphne no longer reads): it is no longer a document.
-      const stillListed = listedKeys.has(`${name}/${documentId}`);
+      const stillListed = listedKeys.has(
+        sourceKey({ dataSourceName: name, documentId }),
+      );
       removals.push({ dataSource, documentId, stillListed });
     }
   }
@@ -298,9 +301,20 @@ type Removal = {
   stillListed: boolean;
 };
 
+/** The bucket key of a document's original file. */
+function sourceKey({
+  dataSourceName,
+  documentId,
+}: {
+  dataSourceName: string;
+  documentId: string;
+}): string {
+  return `${sourcesPrefix}${dataSourceName}/${documentId}`;
+}
+
 /**
- * Lists the bucket, keeping the keys that can be documents, grouped by data
- * source and then by document id. Every other key is recorded as skipped,
+ * Lists the source files (`sources/`), keeping the keys that can be
+ * documents, grouped by data source and then by document id. Every other key is recorded as skipped,
  * except folder markers (keys ending in "/"), which are not files.
  * `listedKeys` holds every key listed, skipped or not.
  */
@@ -316,14 +330,18 @@ async function listSourceFiles({
 }> {
   const listed = new Map<string, Map<string, SourceFile>>();
   const listedKeys = new Set<string>();
-  const prefix = dataSourceName === undefined ? "" : `${dataSourceName}/`;
+  const prefix =
+    dataSourceName === undefined
+      ? sourcesPrefix
+      : `${sourcesPrefix}${dataSourceName}/`;
 
   for await (const object of listObjects({ prefix })) {
     const { key } = object;
     if (key.endsWith("/")) continue;
     listedKeys.add(key);
 
-    const slash = key.indexOf("/");
+    const keyPath = key.slice(sourcesPrefix.length);
+    const slash = keyPath.indexOf("/");
     const skip = (detail: string) =>
       record({ outcome: "skipped", key, detail });
     if (slash <= 0) {
@@ -331,9 +349,9 @@ async function listSourceFiles({
       continue;
     }
 
-    const name = key.slice(0, slash);
-    const documentId = key.slice(slash + 1);
-    if (key.split("/").some((segment) => segment.startsWith("."))) {
+    const name = keyPath.slice(0, slash);
+    const documentId = keyPath.slice(slash + 1);
+    if (keyPath.split("/").some((segment) => segment.startsWith("."))) {
       skip("hidden file or folder");
     } else if (!isValidDocumentId(documentId)) {
       skip("invalid path");
@@ -360,7 +378,7 @@ export async function reingestDocument({
   dataSource: DataSource;
   documentId: string;
 }): Promise<IngestEvent> {
-  const key = `${dataSource.name}/${documentId}`;
+  const key = sourceKey({ dataSourceName: dataSource.name, documentId });
   let object: StoredObject | null;
   try {
     object = await withRetries(key, () => headObject(key));
@@ -484,7 +502,7 @@ async function removeDocument({
   documentId,
   stillListed,
 }: Removal): Promise<IngestEvent> {
-  const key = `${dataSource.name}/${documentId}`;
+  const key = sourceKey({ dataSourceName: dataSource.name, documentId });
   try {
     return await withRetries(key, async () => {
       if (!stillListed && (await headObject(key))) {

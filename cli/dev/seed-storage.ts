@@ -2,7 +2,7 @@
 //
 // Each folder directly under dev/sample-docs/ is a data source, so the file
 // dev/sample-docs/<data_source>/<path> is uploaded with the key
-// <data_source>/<path>. Every file is uploaded, including hidden and
+// sources/<data_source>/<path>. Every file is uploaded, including hidden and
 // unsupported ones: the ingest worker must skip those, and they are here so it
 // has something to skip.
 //
@@ -11,7 +11,7 @@
 // from dev/sample-docs/ are not deleted from the bucket.
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { headObject, putObject } from "@/server/storage";
+import { headObject, putObject, sourcesPrefix } from "@/server/storage";
 
 const sampleDocsDir = path.join(import.meta.dir, "../../dev/sample-docs");
 
@@ -34,7 +34,9 @@ const files = entries
 
 let uploadedCount = 0;
 for (const file of files) {
-  const key = path.relative(sampleDocsDir, file).split(path.sep).join("/");
+  const key =
+    sourcesPrefix +
+    path.relative(sampleDocsDir, file).split(path.sep).join("/");
   const body = await Bun.file(file).bytes();
   const md5 = new Bun.CryptoHasher("md5").update(body).digest("hex");
 

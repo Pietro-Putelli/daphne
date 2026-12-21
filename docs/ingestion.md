@@ -35,8 +35,11 @@ document without the bucket (needs `OPENAI_API_KEY`).
 ## Source files
 
 - **One S3 bucket per environment,** also in development. A file's key is
-  `<data source>/<path>`: the first folder is the data source, the rest is
-  the document's path (`document_id`).
+  `sources/<data source>/<path>`: the first folder under `sources/` is the
+  data source, the rest is the document's path (`document_id`). Ingest lists
+  only `sources/`, so other objects Daphne keeps in the bucket are never
+  source files. Move a bucket laid out without `sources/` before the first
+  ingest: one that lists nothing there deletes every document.
 - **Credentials come only from the AWS SDK's default chain** (a profile
   locally, a role on AWS), never from `.env` files or code.
 
@@ -55,7 +58,7 @@ with Postgres and processes what changed.
   workflow ids, so the lock would be temporary code.
 - **Change detection by ETag and LastModified** against the latest
   revision: unchanged objects are skipped without downloading.
-- **Skipped keys:** keys outside a data source folder, hidden files and
+- **Skipped keys:** keys directly under `sources/`, hidden files and
   folders (`.name`), unsupported extensions and invalid paths. Text files
   over 5 MB and PDFs over 50 MB are reported too large without downloading;
   any document whose extracted text exceeds 5 MB is too large as well.

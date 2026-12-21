@@ -19,7 +19,7 @@ the work.
 **Code:** `src/server/db/migrations/`, `src/server/db/migrate.ts`, `cli/db-migrate.ts`,
 `src/server/documents/data-sources.ts`, `revisions.ts`.
 
-Two tables: `data_sources` (one per top-level folder of the bucket) and
+Two tables: `data_sources` (one per folder directly under `sources/`) and
 `documents` (one row per revision of a file).
 
 ### Postgres is the source of truth
