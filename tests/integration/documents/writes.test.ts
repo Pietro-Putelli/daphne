@@ -24,6 +24,7 @@ import {
 import { getDb } from "@/server/db";
 import { qdrantUrl, tikaUrl } from "@/server/env";
 import { documentInput } from "../../support/documents";
+import { installFakeBucket } from "../../support/fake-bucket";
 import { embeddingFailsMarker, fakeOpenAi } from "../../support/fake-openai";
 import {
   createScratchDataSource,
@@ -31,8 +32,11 @@ import {
 } from "../../support/scratch";
 
 // upsertDocument and deleteDocument against the real Postgres and Qdrant,
-// with OpenAI faked. Every test writes its own document ids in one shared
-// scratch data source, so they don't depend on each other.
+// with OpenAI and the bucket (processed copies) faked. Every test writes its
+// own document ids in one shared scratch data source, so they don't depend
+// on each other.
+
+installFakeBucket();
 
 let dataSource: DataSource;
 let openAi: ReturnType<typeof fakeOpenAi>;

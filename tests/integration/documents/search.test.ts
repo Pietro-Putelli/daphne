@@ -18,6 +18,7 @@ import {
 import { qdrantUrl, tikaUrl } from "@/server/env";
 import { runSearch } from "@/server/retrieval";
 import { documentInput } from "../../support/documents";
+import { installFakeBucket } from "../../support/fake-bucket";
 import { fakeOpenAi } from "../../support/fake-openai";
 import {
   createScratchDataSource,
@@ -26,7 +27,10 @@ import {
 
 // searchDocuments and runSearch against the real Postgres and Qdrant. The
 // fake OpenAI gives texts sharing words close vectors, so which chunk a
-// query finds best follows from the words it shares with it.
+// query finds best follows from the words it shares with it. The fake bucket
+// holds the documents' processed copies.
+
+installFakeBucket();
 
 let openAi: ReturnType<typeof fakeOpenAi>;
 const created: DataSource[] = [];

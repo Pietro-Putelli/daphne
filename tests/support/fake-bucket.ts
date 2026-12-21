@@ -1,8 +1,9 @@
 import { mock } from "bun:test";
 import type { StoredObject } from "@/server/storage";
 
-// An in-memory source bucket for the ingest tests, so they need no AWS
-// credentials and can change a file between the listing and its download.
+// An in-memory bucket for the tests that ingest or write documents (upserts
+// write processed copies), so they need no AWS credentials, and the ingest
+// tests can change a file between the listing and its download.
 
 type FakeObject = {
   body: Uint8Array;
@@ -121,6 +122,7 @@ export function installFakeBucket() {
 
   mock.module("@/server/storage", () => ({
     sourcesPrefix: "sources/",
+    processedPrefix: "processed/",
     listObjects,
     headObject,
     getObject,

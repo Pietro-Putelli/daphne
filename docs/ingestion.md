@@ -30,16 +30,18 @@ Debug commands: `bun run sections <path>` prints section trees;
 `bun run chunks <path> [--max-chunk-size N]` prints chunks;
 `bun run document upsert <data source> <file> [--document-id <path>]` and
 `bun run document delete <data source> <document id>` write or delete one
-document without the bucket (needs `OPENAI_API_KEY`).
+document without uploading the file (needs `OPENAI_API_KEY`, and the bucket
+for its processed text).
 
 ## Source files
 
 - **One S3 bucket per environment,** also in development. A file's key is
   `sources/<data source>/<path>`: the first folder under `sources/` is the
   data source, the rest is the document's path (`document_id`). Ingest lists
-  only `sources/`, so other objects Daphne keeps in the bucket are never
-  source files. Move a bucket laid out without `sources/` before the first
-  ingest: one that lists nothing there deletes every document.
+  only `sources/`; `processed/` holds the text it extracted (see
+  [storage](storage.md#processed-text)). Move a bucket laid out without
+  `sources/` before the first ingest: one that lists nothing there deletes
+  every document.
 - **Credentials come only from the AWS SDK's default chain** (a profile
   locally, a role on AWS), never from `.env` files or code.
 

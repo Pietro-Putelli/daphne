@@ -9,6 +9,7 @@ import {
 } from "@/server/documents";
 import { qdrantUrl, tikaUrl } from "@/server/env";
 import { documentInput } from "../../support/documents";
+import { installFakeBucket } from "../../support/fake-bucket";
 import { fakeOpenAi } from "../../support/fake-openai";
 import {
   createScratchDataSource,
@@ -17,7 +18,10 @@ import {
 
 // listFolder and findDocuments against the real Postgres. Documents are
 // written with upsertDocument, so the rows are the ones ingest makes; the
-// fake OpenAI only lets those writes embed.
+// fake OpenAI only lets those writes embed, and the fake bucket holds their
+// processed copies.
+
+installFakeBucket();
 
 let openAi: ReturnType<typeof fakeOpenAi>;
 const created: DataSource[] = [];

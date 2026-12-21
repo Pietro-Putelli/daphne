@@ -1,8 +1,9 @@
 # Daphne's source-document bucket and the role the app uses to reach it.
 #
-# The bucket holds the original files that the ingest worker reads. Postgres,
-# Qdrant and Elasticsearch are rebuilt from it, so it is never deleted with the
-# stack (DeletionPolicy: Retain).
+# The bucket holds the original files that the ingest worker reads
+# (sources/) and the text it extracted from them (processed/). Postgres and
+# Qdrant are rebuilt from it, so it is never deleted with the stack
+# (DeletionPolicy: Retain).
 #
 # The app never uses an administrator identity. It assumes the role below,
 # which can only list, read, write and delete objects in this one bucket.

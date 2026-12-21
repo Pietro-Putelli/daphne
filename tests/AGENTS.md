@@ -23,6 +23,9 @@ and which shared helper to use.
   one section per paragraph, with fixed defaults.
 - `fake-openai.ts`: `fakeOpenAi`, deterministic embeddings for integration
   tests, and the texts sent to them.
+- `fake-bucket.ts`: `installFakeBucket`, an in-memory S3 bucket for every
+  test that ingests or writes documents (each upsert writes a processed
+  copy). It uses `mock.module`, so call it once at the top of the file.
 - `scratch.ts`: `scratch-it-…` data sources for integration tests and their
   cleanup (`scratchItName`, `createScratchDataSource`,
   `removeScratchDataSource`), in Postgres and Qdrant only, and `sampleDocs`,

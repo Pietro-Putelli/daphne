@@ -11,6 +11,7 @@ import {
 import { embedTexts } from "./embedder";
 import { renderDocumentTree, sectionText, type Section } from "./sections";
 import { splitDocument } from "./splitter";
+import { deleteDocumentTexts, saveDocumentText } from "./texts";
 import { tokenizerFor } from "./tokens";
 import {
   deleteChunkPoints,
@@ -21,11 +22,11 @@ import {
   type ChunkPoint,
 } from "./vectors";
 
-// Writing and deleting documents across both stores. Qdrant is always written
-// first and Postgres last, so Postgres never names a revision whose chunks are
-// missing. Every step is safe to repeat: after a crash anywhere, calling
-// again with the same input converges (see docs/storage.md, "Writing a
-// document").
+// Writing and deleting documents across the stores. Qdrant and the bucket's
+// processed copy (texts.ts) are always written first and Postgres last, so
+// Postgres never names a revision whose chunks or text are missing. Every
+// step is safe to repeat: after a crash anywhere, calling again with the same
+// input converges (see docs/storage.md, "Writing a document").
 
 /**
  * The most text one document may hold, in UTF-8 bytes of its rendered text.
@@ -87,8 +88,11 @@ export type UpsertResult =
  * hashes still match; the full path then rewrites them (reusing whatever
  * vectors survived), so calling again always converges.
  *
- * Qdrant is always written before Postgres: a crash in between leaves the old
- * row latest, and the next call redoes the write.
+ * Every call that gets past the checks on the file writes the text's
+ * processed copy, the shortcuts included, so re-ingesting a document gives
+ * it one if it has none. Qdrant and the copy are always written before
+ * Postgres: a crash in between leaves the old row latest, and the next call
+ * redoes the write.
  *
  * Throws on an invalid document id, an empty title or a data source whose
  * model Daphne doesn't know: those are bugs in the caller, not in the file.
@@ -158,6 +162,13 @@ export async function upsertDocument({
     maxTokens: dataSource.maxChunkSize,
   });
   if (split.kind === "headings-too-long") return split;
+
+  await saveDocumentText({
+    dataSource,
+    documentId,
+    contentHash,
+    text: { fullText: text, sections: tree },
+  });
 
   const latest = await findLatestRevision({
     dataSourceId: dataSource.id,
@@ -288,10 +299,10 @@ export type DeleteResult =
   { kind: "deleted"; revision: DocumentRevision } | { kind: "not-found" };
 
 /**
- * Removes a document from search: deletes its chunks, then marks its latest
- * revision `deleted`. The chunks are deleted even when no latest revision
- * exists, which also clears points a crashed upsert left behind. Repeating
- * the call returns `not-found` and changes nothing.
+ * Removes a document: deletes its chunks and its processed copies, then
+ * marks its latest revision `deleted`. Both are deleted even when no latest
+ * revision exists, which also clears what a crashed upsert left behind.
+ * Repeating the call returns `not-found` and changes nothing.
  */
 export async function deleteDocument({
   dataSource,
@@ -301,6 +312,7 @@ export async function deleteDocument({
   documentId: string;
 }): Promise<DeleteResult> {
   await deleteChunkPoints({ dataSource, filter: { documentId } });
+  await deleteDocumentTexts({ dataSource, documentId });
   const revision = await markDeleted({
     dataSourceId: dataSource.id,
     documentId,

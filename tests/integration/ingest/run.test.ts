@@ -28,7 +28,7 @@ import {
   sampleDocs,
   scratchItName,
 } from "../../support/scratch";
-import { installFakeBucket } from "./fake-bucket";
+import { installFakeBucket } from "../../support/fake-bucket";
 
 // One ingest pass at a time, against the real Postgres, Qdrant and Tika, with
 // the bucket and OpenAI faked. Every test ingests its own data source folder,

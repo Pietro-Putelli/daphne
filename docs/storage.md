@@ -3,16 +3,16 @@
 Where documents and chunks live once [ingestion](ingestion.md) has produced
 them, how they are indexed, and how the stores stay consistent.
 
-| Store    | Holds                                          | Role                                     |
-| -------- | ---------------------------------------------- | ---------------------------------------- |
-| S3       | the original files                             | input, never modified                    |
-| Postgres | data sources and document revisions            | the source of truth; browsing and titles |
-| Qdrant   | one point per chunk: vector, text, filter data | vector search                            |
+| Store    | Holds                                          | Role                                                         |
+| -------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| S3       | original files; each document's processed text | input, never modified; whole-document text written by ingest |
+| Postgres | data sources and document revisions            | the source of truth; browsing and titles                     |
+| Qdrant   | one point per chunk: vector, text, filter data | vector search                                                |
 
-**Write order:** Qdrant first, Postgres last. Postgres only names a revision
-as current once its chunks exist. After a crash in between, Postgres still
-points at the previous revision; the next run sees the difference and redoes
-the work.
+**Write order:** Qdrant and the processed text first, Postgres last.
+Postgres only names a revision as current once its chunks and text exist.
+After a crash in between, Postgres still points at the previous revision;
+the next run sees the difference and redoes the work.
 
 ## Postgres
 
@@ -356,7 +356,8 @@ other folders can leave one result, or none.
 - **Why:** deleting first clears whatever the last write left behind, so a
   retry never duplicates and ids need no meaning. Qdrant needs no
   `content_hash` and no stale-chunk filter.
-- **Order inside one document:** read the old points back for the
+- **Order inside one document:** write the [processed text](#processed-text),
+  read the old points back for the
   [embedding cache](ingestion.md#embedding-cache), delete them, insert the
   new ones, then record the revision in Postgres.
 - **Cost:** the document has no chunks between the delete and the end of the
@@ -386,9 +387,10 @@ other folders can leave one result, or none.
 
 ### Deleting a document
 
-- **Chose:** delete the document's points, then mark its latest row
-  `deleted`. The points are deleted even when Postgres has no latest row,
-  which also clears points a crashed write left behind.
+- **Chose:** delete the document's points and its processed text (every
+  revision's), then mark its latest row `deleted`. Both are deleted even
+  when Postgres has no latest row, which also clears what a crashed write
+  left behind.
 - **Why in v1:** a file removed from the bucket must stop answering
   questions; answers already keep a copy of what they cited.
 - **Rejected:** _deleting the row:_ citations point at revision ids, so the
@@ -407,6 +409,38 @@ Shard keys, quantization and vectors on disk are left out. Quantization and
 on-disk vectors can be enabled later on the same collection. Custom sharding
 is fixed when the collection is created: enabling it later means a new
 collection and re-embedding, a few dollars at our size.
+
+## Processed text
+
+**Code:** `src/server/documents/texts.ts`; the bucket layout is in
+`src/server/storage.ts`.
+
+- **Chose:** every write stores the document's extracted text in S3 as
+  `processed/<data source uid>/<document id>/<content hash>.json`, holding
+  `{ fullText, sections }`: the rendered section tree the splitter read and
+  its text, exactly what the chunks were cut from. Originals live under
+  `sources/`, so ingest never lists a processed copy as a source file.
+- **Why:** reading a whole document must not mean downloading the original
+  and parsing it again. That is slow for a PDF (Tika, minutes with OCR), its
+  text could differ from what the chunks came from after an OCR or parser
+  change, and the original's key holds only the newest file, so a cited
+  older revision has nothing left to parse.
+- **One copy per distinct text:** the key ends in the revision row's
+  `content_hash`, so each revision names its copy without a column, and
+  revisions that changed only metadata share one. Writing it again replaces
+  it with the same text, so retries converge.
+- **The data source's `uid`, not its name:** a data source recreated under an
+  old name can't find the old one's copies.
+- **Written on every upsert that passes the file checks,** including
+  unchanged documents: `rechunk` gives documents ingested before this a copy.
+- **Rejected:** _a `text` column in Postgres:_ up to 5 MB per revision, kept
+  for every revision, in the table every browse query reads. _A separate
+  bucket:_ prefixes already scope IAM and lifecycle rules; a bucket would
+  only pay off for different encryption, replication or accounts.
+- **Cost:** a write that fails after its copy leaves one no revision names.
+  Nothing reads it, and nothing deletes it until the document is deleted.
+  The key also adds about 113 bytes to the document id against S3's
+  1,024-byte limit: a document id over about 900 bytes fails to ingest.
 
 ## Citations and consistency
 
@@ -441,10 +475,11 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
   file regardless of its ETag. Upsert rewrites only documents whose stored
   chunks differ from what their text splits into now, and unchanged chunk
   texts keep their vectors. Use it after a chunk size, OCR or splitter
-  change. PDFs go through Tika again. It can't rebuild a document whose new
-  split fails (headings taking half of a smaller chunk size) or a scan read
-  with OCR that is now turned off (no text): those keep their previous
-  chunks and are reported as not parsed.
+  change, or to give older documents their processed text. PDFs go through
+  Tika again. It can't rebuild a document whose new split fails (headings
+  taking half of a smaller chunk size) or a scan read with OCR that is now
+  turned off (no text): those keep their previous chunks and are reported
+  as not parsed.
 - **`bun run stats`:** documents and chunks per data source, in Postgres and
   in Qdrant; a difference means "run reconcile".
 - **Run them with no ingest running:** a document being written has chunks

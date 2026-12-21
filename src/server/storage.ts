@@ -11,12 +11,17 @@ import {
 import { awsRegion, sourcesBucket } from "./env";
 
 /**
- * Where the source files live in the bucket (`SOURCES_BUCKET`):
- * `sources/<data source>/<path inside the data source>`, which ingest reads
- * (src/server/ingest/run.ts). Only keys under it are source files, so ingest
- * never takes another object Daphne writes for a data source folder.
+ * Where each kind of object lives in the bucket (`SOURCES_BUCKET`). Only keys
+ * under `sourcesPrefix` are source files, so ingest never takes a processed
+ * copy, or any other object Daphne writes, for a data source folder.
+ *
+ * - `sources/<data source>/<path inside the data source>`: the original
+ *   files, which ingest reads (src/server/ingest/run.ts).
+ * - `processed/<data source uid>/<document id>/<content hash>.json`: the
+ *   text ingest extracted from them (src/server/documents/texts.ts).
  */
 export const sourcesPrefix = "sources/";
+export const processedPrefix = "processed/";
 
 /**
  * One object in the bucket.

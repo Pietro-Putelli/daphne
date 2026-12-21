@@ -1,4 +1,5 @@
-// Writes one local file as a document, or deletes one, without the bucket:
+// Writes one local file as a document, or deletes one, without uploading the
+// file to the bucket (its processed copy still goes there):
 //
 //   bun run document upsert <data source> <file> [--document-id <path>]
 //   bun run document delete <data source> <document id>
@@ -8,8 +9,8 @@
 // folders. The file's modification time stands in for S3's LastModified, and
 // its MD5 for the ETag, as S3 computes it for a single-part upload.
 //
-// Needs Postgres, Qdrant (`bun run qdrant:init`) and OPENAI_API_KEY; a PDF
-// also needs Tika (TIKA_URL).
+// Needs Postgres, Qdrant (`bun run qdrant:init`), the bucket (SOURCES_BUCKET)
+// and OPENAI_API_KEY; a PDF also needs Tika (TIKA_URL).
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
