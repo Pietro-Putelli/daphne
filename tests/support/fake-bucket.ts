@@ -135,6 +135,15 @@ export function installFakeBucket() {
     remove(key: string): void {
       objects.delete(key);
     },
+    /** Every key that starts with `prefix`, hidden ones included, sorted. */
+    keys(prefix: string): string[] {
+      return [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+    },
+    /** The object's body as UTF-8 text, or `null` if no object has this key. */
+    text(key: string): string | null {
+      const object = objects.get(key);
+      return object ? new TextDecoder().decode(object.body) : null;
+    },
     /** Leaves the key out of listings; HEAD and downloads still find it. */
     hideFromListing(key: string): void {
       hiddenFromListing.add(key);

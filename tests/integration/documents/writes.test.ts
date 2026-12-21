@@ -36,7 +36,7 @@ import {
 // own document ids in one shared scratch data source, so they don't depend
 // on each other.
 
-installFakeBucket();
+const bucket = installFakeBucket();
 
 let dataSource: DataSource;
 let openAi: ReturnType<typeof fakeOpenAi>;
@@ -142,6 +142,16 @@ async function revisionStatuses(documentId: string): Promise<string[]> {
   `;
 
   return rows.map((row: { status: string }) => row.status);
+}
+
+/** The keys of the document's processed copies, sorted. */
+function processedKeys(documentId: string): string[] {
+  return bucket.keys(`processed/${dataSource.uid}/${documentId}/`);
+}
+
+/** The key of the processed copy a revision names. */
+function processedKeyOf(revision: DocumentRevision): string {
+  return `processed/${dataSource.uid}/${revision.documentId}/${revision.contentHash}.json`;
 }
 
 /** The revision an upsert left latest; throws for an upsert that wrote nothing. */
@@ -556,6 +566,45 @@ describe("upsertDocument after a crash between the stores", () => {
       chunksOf("Database failover", paragraphs),
     );
   });
+
+  test("stores the text the chunks were cut from, one copy per distinct text", async () => {
+    const documentId = "runbooks/processed.md";
+    const created = revisionOf(
+      await upsertDocument({
+        dataSource: smallChunks,
+        document: documentOf(documentId),
+      }),
+    );
+
+    const copy = JSON.parse(bucket.text(processedKeyOf(created)) ?? "null");
+    const fullText =
+      "$title: Database failover\n" +
+      paragraphs.map((text) => `${text}\n`).join("");
+    expect(copy.fullText).toBe(fullText);
+    expect(copy.sections.prefix).toBe("$title: Database failover\n");
+    expect(created.textSize).toBe(Buffer.byteLength(fullText, "utf8"));
+
+    // New tags only: the new revision has the same text, so the same copy.
+    const retagged = revisionOf(
+      await upsertDocument({
+        dataSource: smallChunks,
+        document: documentOf(documentId, { tags: ["database"] }),
+      }),
+    );
+    expect(processedKeyOf(retagged)).toBe(processedKeyOf(created));
+    expect(processedKeys(documentId)).toEqual([processedKeyOf(created)]);
+
+    // New text: a second copy, and the first stays for its revision.
+    const edited = revisionOf(
+      await upsertDocument({
+        dataSource: smallChunks,
+        document: documentOf(documentId, { paragraphs: paragraphs.slice(1) }),
+      }),
+    );
+    expect(processedKeys(documentId)).toEqual(
+      [processedKeyOf(created), processedKeyOf(edited)].sort(),
+    );
+  });
 });
 
 describe("deleteDocument", () => {
@@ -578,6 +627,28 @@ describe("deleteDocument", () => {
       await findLatestRevision({ dataSourceId: dataSource.id, documentId }),
     ).toBeNull();
     expect(await revisionStatuses(documentId)).toEqual(["deleted"]);
+  });
+
+  test("removes every processed copy of the document, not those of a document in a folder named like it", async () => {
+    const documentId = "runbooks/nested.md";
+    const nestedId = `${documentId}/inside.md`;
+    for (const texts of [paragraphs, paragraphs.slice(1)]) {
+      await upsertDocument({
+        dataSource: smallChunks,
+        document: documentOf(documentId, { paragraphs: texts }),
+      });
+    }
+    const nested = revisionOf(
+      await upsertDocument({
+        dataSource: smallChunks,
+        document: documentOf(nestedId),
+      }),
+    );
+    expect(processedKeys(documentId)).toHaveLength(3);
+
+    await deleteDocument({ dataSource, documentId });
+
+    expect(processedKeys(documentId)).toEqual([processedKeyOf(nested)]);
   });
 
   test("removes stray points of a document that has no row", async () => {
