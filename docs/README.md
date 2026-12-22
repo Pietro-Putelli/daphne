@@ -30,8 +30,8 @@ answer:  question → agent loop (search, read, browse; up to 32 steps) → answ
 2. [Storage](storage.md): Postgres, Qdrant and their indexes; how they stay
    consistent.
 3. [Search](search.md): from a question to cited passages.
-4. [Answers](answers/README.md): the agent loop, its tools, and how a
-   conversation is replayed to the model.
+4. [Agentic RAG](agentic-rag.md): the agent loop, its tools, citations, and
+   how a conversation is replayed to the model.
 
 ## Principles behind every decision
 

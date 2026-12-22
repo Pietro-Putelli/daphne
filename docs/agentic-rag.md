@@ -1,0 +1,200 @@
+# Agentic RAG
+
+A model answers each question in a loop. Every step replays the whole
+conversation from Postgres, makes one model call, runs the tools it asks
+for in parallel and saves their results. The loop ends when the model
+answers without calling a tool, or after 32 tool steps, when a last step
+forces an answer. The answer cites the passages it used, and each citation
+points to a stored copy of exactly what the model read.
+
+## The tools
+
+Ids are `<data source>/<path>`: `ops/runbooks/failover.md` is a document,
+`ops/runbooks/` a folder, `ops/` a data source. A conversation's data
+sources are fixed when it starts, and every tool reads only those:
+arguments can narrow the scope, never widen it, and `parseId` is the only
+place model input becomes a data source. Invalid input, an id outside the
+scope or a failure comes back as an errored result with a short reason the
+model can act on; details go only to the log. `read_document`,
+`find_documents` and `list_folder` return at most 8,000 characters, footer
+included.
+
+### `semantic_search`
+
+- **Input:** `query` (a full sentence); `under?` (a data source, folder or
+  document id); `tags?` (documents with any of them).
+- **How:** embeds the query and searches the chunks in Qdrant, keeping only
+  hits from each document's latest revision. A step's searches share 16
+  chunks, `ceil(16 / searches)` each. Hits are grouped by document,
+  documents ordered by their best chunk, chunks in document order, with
+  `[…]` where text was skipped. `under` with a document id searches inside
+  that one document: every chunk's `parents` start with its own document id,
+  so the folder filter works for documents too.
+- **Output:** one block per document, tagged with its citation ref:
+
+```
+<document ref="r6u" id="architecture-decisions/0002-use-qdrant-for-vector-search.md"
+          title="ADR 0002: Use Qdrant for vector search" updated="2026-12-22" tags="adr, search, qdrant">
+## Decision
+Use Qdrant, self-hosted, one collection per embedding model. …
+</document>
+```
+
+### `read_document`
+
+- **Input:** `id`; then either `offset?` (characters, default 0) or `grep?`
+  (literal text, up to 200 characters). Both together is an error.
+- **How:** reads the latest revision's processed text, the same text its
+  chunks were cut from, in one block with one ref.
+- **Slices:** from `offset`, as much as fits in 8,000 characters. A slice
+  ends after a line break when one falls in its last fifth, and never splits
+  a character. The footer says where to continue:
+  `[Characters a–b of N. Continue with offset b.]`, or
+  `[End of document: 3384 characters.]`.
+- **Grep:** every line containing the text, ignoring case, across the whole
+  document. Each match carries the offset where its line starts, so passing
+  it back as `offset` reads from that line in one call. A line over 300
+  characters is cut around the match.
+
+```
+read_document {"id":"engineering-handbook/runbooks/incidents/database-failover.md","grep":"replica"}
+
+<document ref="r6u" id="engineering-handbook/runbooks/incidents/database-failover.md" …>
+L24 (offset 926): Before promoting a replica, make sure nothing can still write to the old
+L38 (offset 1430): ## 3. Promote the replica
+L39 (offset 1456): Pick the replica with the smallest replication lag. The dashboard lists lag
+…
+</document>
+[9 matching lines.]
+```
+
+The other grep footers are `[Showing k of m matching lines; use a more
+specific grep.]` and `[No line contains "…".]`. A document deleted since it
+was found returns `No document …; it may have been deleted.`
+
+### `find_documents`
+
+- **Input:** `title?`, `under?`, `tags?`, `limit?` (1–50, default 20).
+- **How:** looks up latest revisions in Postgres. `title` matches part of a
+  title in any case, or a close spelling (`falover` finds "failover"):
+  titles containing it first, then the closest spellings.
+- **Output:** one line per document, no ref, because a title is not
+  evidence:
+  `engineering-handbook/runbooks/incidents/database-failover.md | Runbook: Postgres primary failover | updated 2026-12-22 | tags: runbook, postgres, incident`
+
+### `list_folder`
+
+- **Input:** `folder?` (a folder or data source root; omitted, it lists the
+  data sources); `after?` to continue.
+- **Output:** `Folders:` (up to 200), then `Documents:` 20 per page, as in
+  `find_documents`, then `[More: call again with after="…"]` while there are
+  more. No refs.
+
+## Citations
+
+1. **Refs.** Before a step runs its tools, each call reserves 3-character
+   refs: `semantic_search` its top-K (one per block it may return),
+   `read_document` one, the browsing tools none. Refs come from a fixed
+   seeded shuffle of all 46,656 codes and continue where the conversation's
+   last ones stopped, so a ref names one passage for the whole conversation.
+2. **Sources.** A tool's output and one `sources` row per ref it shows are
+   saved in one transaction: the document, the exact revision, and the text
+   between `<document …>` and `</document>`.
+3. **Citing.** The prompt asks for `:cite[r6u]` or `:cite[r6u,p4b]` right
+   after each claim, using only refs from tool results. When the answer
+   succeeds, its refs are saved in order in `message_citations`, each linked
+   to a source this answer or an earlier succeeded one saw, or to none.
+
+## The data
+
+```
+conversations ─< messages: question, answer, question, answer …
+                    answer ─< message_steps ─< tool_calls ─< sources
+                    answer ─< message_citations >─ sources (or none)
+```
+
+| Table               | One row per                | Key columns                                                                                   |
+| ------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| `conversations`     | conversation               | `uid` (public id), `data_source_ids` (fixed at creation)                                      |
+| `messages`          | question or answer         | `role`, `content`; an answer's `status` (created, succeeded, failed, cancelled) and `error`   |
+| `message_steps`     | model call                 | `step`, `forced_final`, `provider`, `model`, `parts` (json, as produced), `stop`, tokens      |
+| `tool_calls`        | tool call                  | `call_id`, `tool`, `input`, `status`, `output` (exactly what the model got), `refs_allocated` |
+| `sources`           | ref shown in a tool output | `ref`, `document_id`, `revision_id`, `title`, `text`                                          |
+| `message_citations` | ref an answer cites        | `position`, `ref` as written, `source_id` (null: nothing backs it)                            |
+
+Rows are only appended; an answer and a tool call are each finished once.
+Replay reads exactly these rows, so what is stored is what the model saw.
+
+## Decisions
+
+### The loop runs in the app process
+
+- **Why:** one client and no long runs to survive.
+- **Rejected:** _a workflow engine (Temporal), one workflow per answer:_
+  retries and resumable runs, at the cost of a new service to run.
+- **Cost:** a killed process leaves its answer `created` for good; replay
+  ignores it, so the conversation continues.
+
+### Our own model layer
+
+- **Why:** the loop needs one call, "run a turn", and a few hundred lines
+  cover two providers while keeping thinking blocks, encrypted reasoning and
+  refusal fallbacks visible.
+- **Rejected:** _LangChain:_ abstractions the loop doesn't use and its own
+  message format in the way. _The Vercel AI SDK:_ its loop and message types
+  would decide how thinking and tool results are replayed, the part we must
+  control exactly.
+- **Cost:** each new provider is an adapter to write and check by hand.
+
+### 32 tool steps, then a forced answer
+
+- **Why:** deliberately high while evaluations measure how many steps
+  questions need; a lower cap would hide that number. The forced step still
+  sends the tools, with tool choice `"none"`, so the prompt stays cached.
+- **Revisit:** about the 95th percentile of steps used, plus headroom.
+
+### 16 chunks per step
+
+- **Why:** parallel searches in one step don't multiply what the model reads.
+  Search output has no character cap: top-K bounds it.
+
+### `read_document`: offsets in footers and grep matches
+
+- **Why:** the model reaches a match or the next slice in one call instead of
+  paging; bare grep lines would leave it guessing where to read.
+- **Why literal grep:** a regular expression written by the model could hang
+  the process.
+- **Cost:** each call downloads the processed text again.
+
+### Append-only history, replayed every step
+
+- **Why:** an unchanged prefix keeps the provider's prompt cache and the
+  model's earlier thinking. Anything rendered differently on a later request
+  loses both silently, so the system prompt has no date (each question
+  carries the day it was asked), tools are sorted, and parts are stored
+  exactly as produced. Failed, cancelled and unfinished exchanges are left
+  out.
+
+### Refs unique in a conversation, reserved before tools run
+
+- **Why:** replay sends old tool results back, so a follow-up can cite an
+  earlier ref and must get the same passage. A step's calls run at once, so
+  their refs are fixed first; a call keeps its refs even if it errors, so
+  none is ever handed out twice.
+- **Rejected:** _refs restarting with each answer:_ the same ref would name
+  different documents in different answers. _One ref per chunk:_ finer
+  pointers, more refs for the model to track.
+
+### Each ref keeps the text the model saw
+
+- **Why:** a citation can be checked after the document changes or is
+  deleted.
+- **Rejected:** _a pointer only (document id and title):_ a rewritten
+  document no longer shows what the answer relied on.
+
+### Gaps are recorded, not hidden
+
+- **Chose:** an invented or malformed ref, or one only a failed or cancelled
+  answer saw, is saved with no source, and the answer still succeeds.
+- **Why:** the evaluations count these gaps, and answers that cite nothing.
+- **Not yet:** checking that a cited passage supports its sentence.
