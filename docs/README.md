@@ -21,6 +21,7 @@ S3 bucket ──────►│ changed? → parse → split → embed → wr
 
 search:  question → embed → Qdrant → keep hits that match Postgres → results
 browse:  folder, title or tag → Postgres indexes → documents
+answer:  question → agent loop (search, read, browse; up to 32 steps) → answer naming its documents
 ```
 
 ## Reading order
@@ -29,6 +30,8 @@ browse:  folder, title or tag → Postgres indexes → documents
 2. [Storage](storage.md): Postgres, Qdrant and their indexes; how they stay
    consistent.
 3. [Search](search/README.md): from a question to cited passages.
+4. [Answers](answers/README.md): the agent loop, its tools, and how a
+   conversation is replayed to the model.
 
 ## Principles behind every decision
 
