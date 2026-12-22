@@ -20,3 +20,11 @@ export {
   type ToolCallId,
   type ToolCallStatus,
 } from "./steps";
+export { formatId, parseFolderId, parseId, type ParsedId } from "./ids";
+export {
+  answerTools,
+  runTool,
+  type AnswerTool,
+  type ToolContext,
+  type ToolResult,
+} from "./tools";

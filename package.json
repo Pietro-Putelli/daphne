@@ -18,6 +18,7 @@
     "ingest": "bun run cli/ingest.ts",
     "search": "bun run cli/search.ts",
     "llm": "bun run cli/dev/llm.ts",
+    "tool": "bun run cli/dev/tool.ts",
     "reconcile": "bun run cli/repair.ts reconcile",
     "rechunk": "bun run cli/repair.ts rechunk",
     "stats": "bun run cli/repair.ts stats",
