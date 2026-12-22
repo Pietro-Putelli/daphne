@@ -5,6 +5,7 @@ import {
   type DataSource,
   type DataSourceId,
 } from "@/server/documents";
+import { resolveCitations } from "./sources";
 
 // Conversations and their messages. A conversation's data sources are fixed
 // when it is created: every tool call of every answer in it reads only those.
@@ -95,7 +96,9 @@ export async function startExchange({
 
 /**
  * Finishes an agent message that is still `created`. Returns false when it
- * was already finished, so a late cancel can't overwrite a success.
+ * was already finished, so a late cancel can't overwrite a success. A
+ * succeeded answer's `citedRefs` are saved in the same transaction, so an
+ * answer is never succeeded without its citations.
  *
  * `error` is shown to the user: it must never hold internal details.
  */
@@ -104,22 +107,35 @@ export async function finishAgentMessage({
   status,
   content,
   error,
+  citedRefs = [],
 }: {
   id: MessageId;
   status: "succeeded" | "failed" | "cancelled";
   content?: string;
   error?: string;
+  citedRefs?: string[];
 }): Promise<boolean> {
-  const rows = await getDb()`
-    UPDATE messages SET
-      status = ${status},
-      content = ${content ?? null},
-      error = ${error ?? null},
-      finished_at = now()
-    WHERE id = ${id} AND role = 'agent' AND status = 'created'
-    RETURNING id
-  `;
-  return rows.length > 0;
+  return getDb().begin(async (tx) => {
+    const [row] = await tx`
+      UPDATE messages SET
+        status = ${status},
+        content = ${content ?? null},
+        error = ${error ?? null},
+        finished_at = now()
+      WHERE id = ${id} AND role = 'agent' AND status = 'created'
+      RETURNING conversation_id
+    `;
+    if (!row) return false;
+
+    if (status === "succeeded") {
+      await resolveCitations(tx, {
+        conversationId: parseConversationId(row.conversation_id),
+        messageId: id,
+        refs: citedRefs,
+      });
+    }
+    return true;
+  });
 }
 
 function parseConversation(row: Record<string, unknown>): Conversation {

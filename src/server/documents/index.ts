@@ -18,6 +18,7 @@ export {
   findLatestRevision,
   isValidDocumentId,
   listLatestRevisions,
+  parseDocumentRevisionId,
   recordRevision,
   type DocumentRevision,
   type DocumentRevisionId,

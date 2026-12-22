@@ -216,7 +216,7 @@ function isDocumentRevisionId(value: number): value is DocumentRevisionId {
   return isRowId(value);
 }
 
-function parseDocumentRevisionId(value: unknown): DocumentRevisionId {
+export function parseDocumentRevisionId(value: unknown): DocumentRevisionId {
   const id = rowIdNumber(value);
   if (!isDocumentRevisionId(id)) {
     throw new Error(`Expected a document revision id, got ${String(value)}.`);

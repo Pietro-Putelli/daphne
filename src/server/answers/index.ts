@@ -46,4 +46,4 @@ export {
   refCount,
   refsFor,
 } from "./citations";
-export { allocatedRefCount } from "./sources";
+export { allocatedRefCount, loadCitations, type Citation } from "./sources";

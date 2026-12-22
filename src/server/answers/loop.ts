@@ -14,7 +14,7 @@ import {
   type Conversation,
   type MessageId,
 } from "./conversations";
-import { refAt, refCount, refsFor } from "./citations";
+import { parseCitedRefs, refAt, refCount, refsFor } from "./citations";
 import { answerSystemPrompt, maxToolSteps } from "./prompt";
 import { renderMessages } from "./replay";
 import {
@@ -23,7 +23,7 @@ import {
   saveStep,
   startToolCalls,
 } from "./steps";
-import { allocatedRefCount } from "./sources";
+import { allocatedRefCount, loadCitations, type Citation } from "./sources";
 import { answerTools, runTool } from "./tools";
 
 // The agent loop: one model call per step, each replaying the conversation
@@ -56,6 +56,8 @@ export type AnswerOutcome =
       kind: "answered";
       messageId: MessageId;
       answer: string;
+      /** The refs the answer cites, in order, with what each points to. */
+      citations: Citation[];
       usage: AnswerUsage;
     }
   | { kind: "failed"; messageId: MessageId; error: string; usage: AnswerUsage }
@@ -308,11 +310,13 @@ async function finishIfDone(
     id: run.agentMessageId,
     status: "succeeded",
     content: answer,
+    citedRefs: parseCitedRefs(answer),
   });
   return {
     kind: "answered",
     messageId: run.agentMessageId,
     answer,
+    citations: await loadCitations(run.agentMessageId),
     usage: run.usage,
   };
 }
