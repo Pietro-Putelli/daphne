@@ -1,0 +1,381 @@
+import { answerModelSpec } from "@/server/env";
+import type { DataSource } from "@/server/documents";
+import {
+  LlmError,
+  llmClientFor,
+  type LlmClient,
+  type LlmMessage,
+  type LlmTurn,
+} from "@/server/llm";
+import {
+  finishAgentMessage,
+  loadConversationScope,
+  startExchange,
+  type Conversation,
+  type MessageId,
+} from "./conversations";
+import { answerSystemPrompt, maxToolSteps } from "./prompt";
+import { renderMessages } from "./replay";
+import {
+  finishToolCall,
+  loadReplayRows,
+  saveStep,
+  startToolCalls,
+} from "./steps";
+import { answerTools, runTool } from "./tools";
+
+// The agent loop: one model call per step, each replaying the conversation
+// from Postgres, until the model answers without calling a tool. Every step
+// and tool result is saved before the next step reads it back, so what the
+// model saw is exactly what the rows hold.
+
+/**
+ * Chunks one step's searches return in total, split evenly between that
+ * step's `semantic_search` calls, so asking several questions at once doesn't
+ * multiply what the model has to read.
+ */
+const searchChunksPerStep = 16;
+
+/** Longer questions are almost always pasted documents, not questions. */
+const maxQuestionCharacters = 8_000;
+
+export type AnswerUsage = {
+  /** Model calls made, the forced last one included. */
+  steps: number;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+/** `error` is shown to the user: it never holds internal details. */
+export type AnswerOutcome =
+  | {
+      kind: "answered";
+      messageId: MessageId;
+      answer: string;
+      usage: AnswerUsage;
+    }
+  | { kind: "failed"; messageId: MessageId; error: string; usage: AnswerUsage }
+  | { kind: "cancelled"; messageId: MessageId; usage: AnswerUsage }
+  | { kind: "invalid"; reason: string };
+
+export type AnswerEvent =
+  | { type: "text"; delta: string }
+  | { type: "tool"; name: string; input: unknown }
+  | { type: "tool-result"; name: string; ok: boolean }
+  | { type: "done"; outcome: AnswerOutcome };
+
+/** Why the question can't be asked, or null. */
+export function questionError(question: string): string | null {
+  if (question.trim() === "") return "The question is empty.";
+  if (question.length > maxQuestionCharacters) {
+    return `The question is over ${maxQuestionCharacters} characters.`;
+  }
+  return null;
+}
+
+/**
+ * Answers `question` in the conversation, streaming text and tool activity
+ * through `onEvent`. Once the question is saved, a failure finishes the
+ * answer `failed` (logged) instead of throwing, unless the database itself
+ * is down.
+ *
+ * Aborting `signal` stops the model call in flight; tools already running
+ * finish first, then the answer is marked `cancelled`.
+ */
+export async function answerQuestion({
+  conversation,
+  question,
+  signal,
+  onEvent,
+}: {
+  conversation: Conversation;
+  question: string;
+  signal?: AbortSignal;
+  onEvent?: (event: AnswerEvent) => void;
+}): Promise<AnswerOutcome> {
+  const invalid = questionError(question);
+  if (invalid) return { kind: "invalid", reason: invalid };
+
+  // Configuration errors, with messages of our own.
+  let client: LlmClient;
+  try {
+    client = llmClientFor(answerModelSpec(process.env.ANSWER_MODEL));
+  } catch (error) {
+    return { kind: "invalid", reason: errorMessage(error) };
+  }
+
+  const scope = await loadConversationScope(conversation);
+  if (scope.length === 0) {
+    return {
+      kind: "invalid",
+      reason: "None of this conversation's data sources exists any more.",
+    };
+  }
+
+  const { agentMessageId } = await startExchange({
+    conversationId: conversation.id,
+    question,
+  });
+  const run: AnswerRun = {
+    conversation,
+    agentMessageId,
+    client,
+    scope,
+    signal,
+    onEvent,
+    usage: { steps: 0, inputTokens: 0, outputTokens: 0 },
+  };
+
+  let outcome: AnswerOutcome;
+  try {
+    outcome = await runSteps(run);
+  } catch (error) {
+    if (signal?.aborted) {
+      outcome = await cancel(run);
+    } else {
+      console.error(`Answer ${agentMessageId} failed:`, error);
+      outcome = await fail(run, "The answer failed.");
+    }
+  }
+
+  onEvent?.({ type: "done", outcome });
+  return outcome;
+}
+
+type AnswerRun = {
+  conversation: Conversation;
+  agentMessageId: MessageId;
+  client: LlmClient;
+  scope: DataSource[];
+  signal?: AbortSignal;
+  onEvent?: (event: AnswerEvent) => void;
+  /** Added to after each saved step. */
+  usage: AnswerUsage;
+};
+
+/**
+ * Steps 0 to maxToolSteps - 1 may call tools. Step maxToolSteps is the
+ * forced last one: tools are still sent, so the prompt stays the same and
+ * cached, but with tool choice "none" and a note asking for the answer.
+ */
+async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
+  for (let step = 0; ; step++) {
+    const isFinalStep = step === maxToolSteps;
+
+    if (run.signal?.aborted) {
+      return cancel(run);
+    }
+
+    // Every request is rebuilt from Postgres, including this answer's earlier
+    // steps and tool results, never from memory: the current question and
+    // last week's are rendered by the same code from the same rows, and the
+    // model never sees a result that wasn't saved.
+    const exchanges = await loadReplayRows(
+      run.conversation.id,
+      run.agentMessageId,
+    );
+
+    const messages = renderMessages(exchanges, {
+      dataSourceNames: run.scope.map((dataSource) => dataSource.name),
+      forcedFinalNext: isFinalStep,
+    });
+
+    const called = await callModel(run, {
+      messages,
+      toolChoice: isFinalStep ? "none" : "auto",
+    });
+
+    if ("outcome" in called) {
+      return called.outcome;
+    }
+
+    const { turn } = called;
+
+    await saveStep({
+      messageId: run.agentMessageId,
+      step,
+      forcedFinal: isFinalStep,
+      provider: run.client.provider,
+      model: run.client.model,
+      parts: turn.parts,
+      stop: turn.stop,
+      inputTokens: turn.usage.inputTokens,
+      outputTokens: turn.usage.outputTokens,
+    });
+
+    run.usage.steps += 1;
+    run.usage.inputTokens += turn.usage.inputTokens;
+    run.usage.outputTokens += turn.usage.outputTokens;
+
+    const finished = await finishIfDone(run, turn, isFinalStep);
+    if (finished) {
+      return finished;
+    }
+
+    // The next pass reads them back through loadReplayRows.
+    await runTools(run, turn, step);
+  }
+}
+
+/** One model call. A provider failure or an abort ends the answer. */
+async function callModel(
+  run: AnswerRun,
+  {
+    messages,
+    toolChoice,
+  }: { messages: LlmMessage[]; toolChoice: "auto" | "none" },
+): Promise<{ turn: LlmTurn } | { outcome: AnswerOutcome }> {
+  try {
+    const turn = await run.client.runTurn({
+      system: answerSystemPrompt,
+      tools: answerTools.map((tool) => tool.definition),
+      messages,
+      toolChoice,
+      signal: run.signal,
+      onTextDelta: (delta) => run.onEvent?.({ type: "text", delta }),
+    });
+    return { turn };
+  } catch (error) {
+    // An abort surfaces as the SDK's own error, not as an LlmError.
+    if (run.signal?.aborted) {
+      return {
+        outcome: await cancel(run),
+      };
+    }
+
+    if (!(error instanceof LlmError)) {
+      throw error;
+    }
+
+    console.error(
+      `Answer ${run.agentMessageId}: model call failed (${error.kind}):`,
+      error,
+    );
+
+    const message =
+      error.kind === "context_too_long"
+        ? "This conversation is too long; start a new one."
+        : "The model request failed.";
+    return { outcome: await fail(run, message) };
+  }
+}
+
+/** The outcome when this turn ends the answer, or null to run its tools. */
+async function finishIfDone(
+  run: AnswerRun,
+  turn: LlmTurn,
+  isFinalStep: boolean,
+): Promise<AnswerOutcome | null> {
+  if (turn.stop === "refused") {
+    return fail(run, "The model declined to answer.");
+  }
+
+  if (turn.stop === "max_tokens") {
+    return fail(run, "The answer was cut off.");
+  }
+
+  if (turn.stop === "other") {
+    console.error(
+      `Answer ${run.agentMessageId}: the model stopped with "${turn.rawStop}".`,
+    );
+    return fail(run, "The model stopped unexpectedly.");
+  }
+
+  const hasToolCalls = turn.parts.some((part) => part.type === "tool_call");
+  if (hasToolCalls) {
+    return isFinalStep
+      ? fail(run, "The model kept calling tools after the last step.")
+      : null;
+  }
+
+  // Only the last step's text is the answer: text written beside tool calls
+  // ("Let me search…") streamed, but isn't stored as the answer.
+  const answer = turn.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("")
+    .trim();
+
+  if (answer === "") {
+    return fail(run, "The model returned no answer.");
+  }
+
+  await finishAgentMessage({
+    id: run.agentMessageId,
+    status: "succeeded",
+    content: answer,
+  });
+  return {
+    kind: "answered",
+    messageId: run.agentMessageId,
+    answer,
+    usage: run.usage,
+  };
+}
+
+/**
+ * Runs the turn's tool calls at once and saves each result, so the next
+ * step's replay finds every call answered.
+ */
+async function runTools(
+  run: AnswerRun,
+  turn: LlmTurn,
+  step: number,
+): Promise<void> {
+  const calls = turn.parts.flatMap((part) =>
+    part.type === "tool_call" ? [part] : [],
+  );
+
+  const ids = await startToolCalls({
+    messageId: run.agentMessageId,
+    step,
+    calls: calls.map((call) => ({
+      callId: call.id,
+      tool: call.name,
+      input: call.input,
+    })),
+  });
+
+  // The step's searches share its 16 chunks, so parallel searches don't
+  // multiply the text resent on every later request. Rounding up keeps each
+  // search at 1 chunk or more.
+  const searches = calls.filter((call) => call.name === "semantic_search");
+  const context = {
+    dataSources: run.scope,
+    searchTopK: Math.ceil(searchChunksPerStep / Math.max(1, searches.length)),
+  };
+
+  // Run all tool calls concurrently and save their results.
+  await Promise.all(
+    calls.map(async (call, index) => {
+      run.onEvent?.({ type: "tool", name: call.name, input: call.input });
+
+      const result = await runTool(call.name, call.input, context);
+      await finishToolCall({
+        id: ids[index],
+        status: result.ok ? "succeeded" : "errored",
+        output: result.output,
+      });
+
+      run.onEvent?.({ type: "tool-result", name: call.name, ok: result.ok });
+    }),
+  );
+}
+
+async function fail(run: AnswerRun, error: string): Promise<AnswerOutcome> {
+  await finishAgentMessage({ id: run.agentMessageId, status: "failed", error });
+  return {
+    kind: "failed",
+    messageId: run.agentMessageId,
+    error,
+    usage: run.usage,
+  };
+}
+
+async function cancel(run: AnswerRun): Promise<AnswerOutcome> {
+  await finishAgentMessage({ id: run.agentMessageId, status: "cancelled" });
+  return { kind: "cancelled", messageId: run.agentMessageId, usage: run.usage };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -5,6 +5,7 @@ export {
   createConversation,
   findConversation,
   finishAgentMessage,
+  loadConversationScope,
   startExchange,
   type Conversation,
   type ConversationId,
@@ -28,3 +29,12 @@ export {
   type ToolContext,
   type ToolResult,
 } from "./tools";
+export {
+  answerQuestion,
+  questionError,
+  type AnswerEvent,
+  type AnswerOutcome,
+  type AnswerUsage,
+} from "./loop";
+export { answerSystemPrompt, maxToolSteps } from "./prompt";
+export { renderMessages } from "./replay";

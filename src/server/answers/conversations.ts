@@ -1,5 +1,10 @@
 import { getDb, isRowId, parseDate, parseText, rowIdNumber } from "@/server/db";
-import { parseDataSourceId, type DataSourceId } from "@/server/documents";
+import {
+  listDataSources,
+  parseDataSourceId,
+  type DataSource,
+  type DataSourceId,
+} from "@/server/documents";
 
 // Conversations and their messages. A conversation's data sources are fixed
 // when it is created: every tool call of every answer in it reads only those.
@@ -41,6 +46,18 @@ export async function findConversation(
 ): Promise<Conversation | null> {
   const [row] = await getDb()`SELECT * FROM conversations WHERE uid = ${uid}`;
   return row ? parseConversation(row) : null;
+}
+
+/**
+ * The conversation's data sources that still exist, sorted by name: the
+ * scope every tool call of its answers gets.
+ */
+export async function loadConversationScope(
+  conversation: Conversation,
+): Promise<DataSource[]> {
+  const ids = new Set<number>(conversation.dataSourceIds);
+  const dataSources = await listDataSources();
+  return dataSources.filter((dataSource) => ids.has(dataSource.id));
 }
 
 /**
