@@ -10,6 +10,7 @@
 import { parseArgs } from "node:util";
 import {
   answerQuestion,
+  citationLine,
   createConversation,
   findConversation,
   questionError,
@@ -69,6 +70,13 @@ try {
 
     if (outcome.kind === "answered") {
       printUsage(outcome.usage);
+      // stdout keeps the raw :cite[…] directives, for scripts and the evals.
+      if (outcome.citations.length > 0) {
+        console.error("\nSources");
+        for (const [index, citation] of outcome.citations.entries()) {
+          console.error(citationLine(index + 1, citation));
+        }
+      }
       console.error(`Continue with --conversation ${conversation.uid}`);
     } else if (outcome.kind === "failed") {
       printUsage(outcome.usage);

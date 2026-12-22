@@ -14,11 +14,15 @@ import { marked } from "marked";
 import { markedTerminal } from "marked-terminal";
 import {
   answerQuestion,
+  citationLine,
+  citeDirective,
   createConversation,
+  parseCitedRefs,
   questionError,
   type AnswerEvent,
   type AnswerOutcome,
   type AnswerUsage,
+  type Citation,
   type Conversation,
 } from "@/server/answers";
 import { getDb } from "@/server/db";
@@ -151,9 +155,11 @@ async function answerOnce(
 ): Promise<void> {
   const startedAt = performance.now();
   const controller = new AbortController();
+  // Citation numbers, by first appearance across the whole answer.
+  const numbers = new Map<string, number>();
   const markdown = blockRenderer((block) =>
     process.stdout.write(
-      `${marked.parse(block, { async: false }).trimEnd()}\n\n`,
+      `${marked.parse(numberCitations(block, numbers), { async: false }).trimEnd()}\n\n`,
     ),
   );
 
@@ -180,6 +186,7 @@ async function answerOnce(
 
   if (outcome.kind === "answered") {
     printUsage(outcome.usage, startedAt);
+    printSources(outcome.citations, numbers);
   } else if (outcome.kind === "failed") {
     console.log(styleText("red", `Failed: ${outcome.error}`));
     printUsage(outcome.usage, startedAt);
@@ -204,6 +211,38 @@ function printEvent(event: AnswerEvent, markdown: BlockRenderer) {
   } else if (event.type === "tool-result" && !event.ok) {
     console.log(styleText("dim", `  · ${event.name} returned an error`));
   }
+}
+
+/**
+ * `:cite[k3x,p9a]` becomes `[1][2]`, numbering each ref the first time it
+ * appears. A block is whole paragraphs, so a directive is never split.
+ */
+function numberCitations(block: string, numbers: Map<string, number>): string {
+  return block.replace(citeDirective, (directive) =>
+    parseCitedRefs(directive)
+      .map((ref) => `[${citationNumber(ref, numbers)}]`)
+      .join(""),
+  );
+}
+
+function citationNumber(ref: string, numbers: Map<string, number>): number {
+  const number = numbers.get(ref) ?? numbers.size + 1;
+  numbers.set(ref, number);
+  return number;
+}
+
+/** The Sources list, numbered as the answer showed them. */
+function printSources(citations: Citation[], numbers: Map<string, number>) {
+  if (citations.length === 0) return;
+
+  const lines = citations
+    .map((citation) => ({
+      number: citationNumber(citation.ref, numbers),
+      citation,
+    }))
+    .toSorted((a, b) => a.number - b.number)
+    .map(({ number, citation }) => citationLine(number, citation));
+  console.log(styleText("dim", ["Sources", ...lines, ""].join("\n")));
 }
 
 function printUsage(

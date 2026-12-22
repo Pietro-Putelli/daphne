@@ -3,7 +3,11 @@ import {
   parseDocumentRevisionId,
   type DocumentRevisionId,
 } from "@/server/documents";
-import type { ConversationId, MessageId } from "./conversations";
+import {
+  parseMessageId,
+  type ConversationId,
+  type MessageId,
+} from "./conversations";
 
 // What citation refs point to: the `sources` saved with each tool result,
 // and the refs each answer cites.
@@ -84,13 +88,83 @@ export async function loadCitations(messageId: MessageId): Promise<Citation[]> {
 
   return rows.map((row: Record<string, unknown>) => ({
     ref: parseText(row.ref),
-    source:
-      row.revision_id === null
-        ? null
-        : {
-            id: `${parseText(row.data_source)}/${parseText(row.document_id)}`,
-            title: parseText(row.title),
-            revisionId: parseDocumentRevisionId(row.revision_id),
-          },
+    source: citedSource(row),
   }));
+}
+
+/** A citation's source from a row of the queries above; null if it has none. */
+function citedSource(row: Record<string, unknown>): Citation["source"] {
+  if (row.revision_id === null) return null;
+
+  return {
+    // The same `<data source>/<path>` id the tools show.
+    id: `${parseText(row.data_source)}/${parseText(row.document_id)}`,
+    title: parseText(row.title),
+    revisionId: parseDocumentRevisionId(row.revision_id),
+  };
+}
+
+/**
+ * `[1] Database failover · ops/runbooks/failover.md · revision 42`, or for a
+ * ref nothing backs, `[2] k9z · no source: the model invented this ref`.
+ */
+export function citationLine(
+  number: number,
+  { ref, source }: Citation,
+): string {
+  return source
+    ? `[${number}] ${source.title} · ${source.id} · revision ${source.revisionId}`
+    : `[${number}] ${ref} · no source: the model invented this ref`;
+}
+
+/** A succeeded answer's citations, each with the text its source holds. */
+export type CitedAnswer = {
+  messageId: MessageId;
+  question: string;
+  citations: (Citation & { text: string | null })[];
+};
+
+/**
+ * Every succeeded answer in the conversation, in order, with its question
+ * and its citations: what a person checks a citation against.
+ */
+export async function loadCitedAnswers(
+  conversationId: ConversationId,
+): Promise<CitedAnswer[]> {
+  const rows = await getDb()`
+    SELECT answer.id AS message_id,
+      (
+        SELECT question.content FROM messages question
+        WHERE question.conversation_id = answer.conversation_id
+          AND question.role = 'user' AND question.id < answer.id
+        ORDER BY question.id DESC LIMIT 1
+      ) AS question,
+      message_citations.ref, data_sources.name AS data_source,
+      sources.document_id, sources.title, sources.revision_id, sources.text
+    FROM messages answer
+    LEFT JOIN message_citations ON message_citations.message_id = answer.id
+    LEFT JOIN sources ON sources.id = message_citations.source_id
+    LEFT JOIN data_sources ON data_sources.id = sources.data_source_id
+    WHERE answer.conversation_id = ${conversationId}
+      AND answer.role = 'agent' AND answer.status = 'succeeded'
+    ORDER BY answer.id, message_citations.position
+  `;
+
+  const answers = new Map<number, CitedAnswer>();
+  for (const row of rows) {
+    const messageId = parseMessageId(row.message_id);
+    let answer = answers.get(messageId);
+    if (!answer) {
+      answer = { messageId, question: parseText(row.question), citations: [] };
+      answers.set(messageId, answer);
+    }
+    if (row.ref === null) continue;
+
+    answer.citations.push({
+      ref: parseText(row.ref),
+      source: citedSource(row),
+      text: row.text === null ? null : parseText(row.text),
+    });
+  }
+  return [...answers.values()];
 }

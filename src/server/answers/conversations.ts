@@ -170,7 +170,7 @@ function isMessageId(value: number): value is MessageId {
   return isRowId(value);
 }
 
-function parseMessageId(value: unknown): MessageId {
+export function parseMessageId(value: unknown): MessageId {
   const id = rowIdNumber(value);
   if (!isMessageId(id)) {
     throw new Error(`Expected a message id, got ${String(value)}.`);
