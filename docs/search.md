@@ -49,7 +49,7 @@ zone.
   answers exist.
 
 - **One query per data source,** results merged by score. Each data source
-  has its own graph in Qdrant (see [storage](../storage.md)),
+  has its own graph in Qdrant (see [storage](storage.md)),
   so a query filtered on several at once has no shared graph to walk. Scores
   are comparable because every data source uses the same model and
   collection. _Rejected:_ one query across data sources, which needs a
@@ -67,5 +67,5 @@ zone.
   revision; it needs content hashes in point ids and a stricter write order,
   and the copy already guarantees what the reader sees.
 - **Browsing comes from Postgres:** folders, titles and tags (see
-  [Storage](../storage.md#browsing)). Keyword search over chunk text and
+  [Storage](storage.md#browsing)). Keyword search over chunk text and
   reranking are left out until an evaluation set shows they help.

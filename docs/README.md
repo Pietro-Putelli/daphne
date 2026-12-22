@@ -29,7 +29,7 @@ answer:  question → agent loop (search, read, browse; up to 32 steps) → answ
 1. [Ingestion](ingestion.md): from a file to chunks ready to store.
 2. [Storage](storage.md): Postgres, Qdrant and their indexes; how they stay
    consistent.
-3. [Search](search/README.md): from a question to cited passages.
+3. [Search](search.md): from a question to cited passages.
 4. [Answers](answers/README.md): the agent loop, its tools, and how a
    conversation is replayed to the model.
 

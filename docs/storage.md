@@ -173,7 +173,7 @@ of them fast. The sections below explain each part.
   data sources, so a filtered search walks other data sources' points and
   throws them away.
 - **Consequence:** search makes one call per data source (see
-  [search](search/README.md)).
+  [search](search.md)).
 
 ### Which fields get graphs
 
