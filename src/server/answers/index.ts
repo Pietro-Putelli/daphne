@@ -38,3 +38,11 @@ export {
 } from "./loop";
 export { answerSystemPrompt, maxToolSteps } from "./prompt";
 export { renderMessages } from "./replay";
+export {
+  citeDirective,
+  parseCitedRefs,
+  refAt,
+  refCount,
+  refsFor,
+} from "./citations";
+export { allocatedRefCount } from "./sources";
