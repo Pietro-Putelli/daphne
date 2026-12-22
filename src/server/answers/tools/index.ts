@@ -4,7 +4,7 @@ import { readDocumentTool } from "./read-document";
 import { semanticSearchTool } from "./semantic-search";
 import type { AnswerTool, ToolContext, ToolResult } from "./types";
 
-export type { AnswerTool, ToolContext, ToolResult } from "./types";
+export type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
 
 /**
  * The tools every answer gets, sorted by name. The order is part of every
@@ -41,7 +41,9 @@ export async function runTool(
   }
 
   try {
-    return await tool.run(input, context);
+    const result = await tool.run(input, context);
+    // An error shows no document text, so it can be the source of nothing.
+    return result.ok ? result : { ok: false, output: result.output };
   } catch (error) {
     console.error(`Tool ${name} failed:`, error);
     return { ok: false, output: `${name} failed. Try again or another way.` };

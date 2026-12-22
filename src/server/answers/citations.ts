@@ -6,6 +6,10 @@ const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
 /** Every ref there is: 36³. A conversation can't hand out more. */
 export const refCount = alphabet.length ** 3;
 
+/** A tool's error when the conversation has no refs left to give it. */
+export const refsExhausted =
+  "This conversation has used all its citation references; start a new one.";
+
 // The shuffle's seed. Changing it, or the alphabet, changes every ref handed
 // out from then on; stored refs stay valid, because nothing recomputes them.
 const shuffleSeed = 0x0da9e;

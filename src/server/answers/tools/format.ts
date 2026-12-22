@@ -26,22 +26,26 @@ export function escapeAttribute(value: string): string {
 }
 
 /**
- * `<document id="ops/runbooks/failover.md" title="Database failover"
- * updated="2026-03-04" tags="incident, db">`: opens a block of document text
- * in `semantic_search` and `read_document`.
+ * `<document ref="k3x" id="ops/runbooks/failover.md" title="Database
+ * failover" updated="2026-03-04" tags="incident, db">`: opens a block of
+ * document text in `semantic_search` and `read_document`. `ref` is what an
+ * answer cites the block's text by.
  */
 export function documentOpenTag({
+  ref,
   id,
   title,
   sourceUpdatedAt,
   tags,
 }: {
+  ref: string;
   id: string;
   title: string;
   sourceUpdatedAt: Date;
   tags: string[];
 }): string {
   const attributes = [
+    `ref="${ref}"`,
     `id="${escapeAttribute(id)}"`,
     `title="${escapeAttribute(title)}"`,
     `updated="${formatDay(sourceUpdatedAt)}"`,

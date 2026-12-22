@@ -5,6 +5,7 @@ import {
   type SearchHit,
 } from "@/server/documents";
 import { queryTokensError, searchLimits } from "@/server/retrieval";
+import { refsExhausted } from "../citations";
 import { parseId } from "../ids";
 import { documentOpenTag } from "./format";
 import {
@@ -14,7 +15,7 @@ import {
   readTextList,
   type Invalid,
 } from "./input";
-import type { AnswerTool, ToolContext, ToolResult } from "./types";
+import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
 
 const maxTags = 20;
 
@@ -64,6 +65,10 @@ async function searchChunks(
 
   const tooLong = queryTokensError(parsed.query, parsed.dataSources);
   if (tooLong) return { ok: false, output: `${tooLong}.` };
+  // One ref per block, and there are at most searchTopK blocks.
+  if (context.refs.length < context.searchTopK) {
+    return { ok: false, output: refsExhausted };
+  }
 
   const hits = await searchDocuments({
     query: parsed.query,
@@ -73,9 +78,13 @@ async function searchChunks(
   });
   if (hits.length === 0) return { ok: true, output: "No matching chunks." };
 
+  const blocks = groupByDocument(hits).map((document, i) =>
+    documentBlock(document, context.refs[i], parsed.dataSources),
+  );
   return {
     ok: true,
-    output: groupByDocument(hits).map(documentBlock).join("\n\n"),
+    output: blocks.map((block) => block.output).join("\n\n"),
+    sources: blocks.map((block) => block.source),
   };
 }
 
@@ -137,10 +146,21 @@ function groupByDocument(hits: SearchHit[]): DocumentHits[] {
 
 /**
  * The document's chunks in document order, so they read as the document
- * does; "[…]" marks text left out between two chunks.
+ * does; "[…]" marks text left out between two chunks. Tagged with `ref`,
+ * and returned with the source that ref points to.
  */
-function documentBlock({ first, chunks }: DocumentHits): string {
+function documentBlock(
+  { first, chunks }: DocumentHits,
+  ref: string,
+  dataSources: DataSource[],
+): { output: string; source: ToolSource } {
+  const dataSource = dataSources.find(({ name }) => name === first.dataSource);
+  if (!dataSource) {
+    throw new Error(`A hit from ${first.dataSource}, outside the search.`);
+  }
+
   const openTag = documentOpenTag({
+    ref,
     id: `${first.dataSource}/${first.documentId}`,
     title: first.title,
     sourceUpdatedAt: first.sourceUpdatedAt,
@@ -154,5 +174,16 @@ function documentBlock({ first, chunks }: DocumentHits): string {
     return isAdjacent ? [chunk.text.trim()] : ["[…]", chunk.text.trim()];
   });
 
-  return `${openTag}\n${parts.join("\n\n")}\n</document>`;
+  const text = parts.join("\n\n");
+  return {
+    output: `${openTag}\n${text}\n</document>`,
+    source: {
+      ref,
+      dataSourceId: dataSource.id,
+      documentId: first.documentId,
+      revisionId: first.revisionId,
+      title: first.title,
+      text,
+    },
+  };
 }

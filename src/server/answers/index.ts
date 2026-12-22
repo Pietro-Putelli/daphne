@@ -28,6 +28,7 @@ export {
   type AnswerTool,
   type ToolContext,
   type ToolResult,
+  type ToolSource,
 } from "./tools";
 export {
   answerQuestion,

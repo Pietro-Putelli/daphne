@@ -6,7 +6,7 @@
 // The data sources stand in for a conversation's scope. Prints exactly what
 // the model would receive, then whether it was an error. Writes nothing.
 import { parseArgs } from "node:util";
-import { runTool } from "@/server/answers";
+import { refAt, refsFor, runTool } from "@/server/answers";
 import { getDb } from "@/server/db";
 import { findDataSources } from "@/server/documents";
 
@@ -48,9 +48,15 @@ try {
     console.error(`Unknown data sources: ${missing.join(", ")}`);
     process.exitCode = 1;
   } else {
+    // No conversation, so nothing is saved: refs start from the first one.
+    const refs = Array.from(
+      { length: refsFor(positionals[0], searchTopK) },
+      (_, i) => refAt(i),
+    );
     const result = await runTool(positionals[0], input, {
       dataSources,
       searchTopK,
+      refs,
     });
     console.log(result.output);
     console.log(

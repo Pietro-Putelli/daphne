@@ -14,6 +14,7 @@ import {
   type Conversation,
   type MessageId,
 } from "./conversations";
+import { refAt, refCount, refsFor } from "./citations";
 import { answerSystemPrompt, maxToolSteps } from "./prompt";
 import { renderMessages } from "./replay";
 import {
@@ -22,6 +23,7 @@ import {
   saveStep,
   startToolCalls,
 } from "./steps";
+import { allocatedRefCount } from "./sources";
 import { answerTools, runTool } from "./tools";
 
 // The agent loop: one model call per step, each replaying the conversation
@@ -328,40 +330,66 @@ async function runTools(
     part.type === "tool_call" ? [part] : [],
   );
 
-  const ids = await startToolCalls({
-    messageId: run.agentMessageId,
-    step,
-    calls: calls.map((call) => ({
-      callId: call.id,
-      tool: call.name,
-      input: call.input,
-    })),
-  });
-
   // The step's searches share its 16 chunks, so parallel searches don't
   // multiply the text resent on every later request. Rounding up keeps each
   // search at 1 chunk or more.
   const searches = calls.filter((call) => call.name === "semantic_search");
-  const context = {
-    dataSources: run.scope,
-    searchTopK: Math.ceil(searchChunksPerStep / Math.max(1, searches.length)),
-  };
+  const searchTopK = Math.ceil(
+    searchChunksPerStep / Math.max(1, searches.length),
+  );
+
+  const refs = allocateRefs(
+    calls.map((call) => refsFor(call.name, searchTopK)),
+    await allocatedRefCount(run.conversation.id),
+  );
+  const ids = await startToolCalls({
+    messageId: run.agentMessageId,
+    step,
+    calls: calls.map((call, index) => ({
+      callId: call.id,
+      tool: call.name,
+      input: call.input,
+      refsAllocated: refs[index].length,
+    })),
+  });
 
   // Run all tool calls concurrently and save their results.
   await Promise.all(
     calls.map(async (call, index) => {
       run.onEvent?.({ type: "tool", name: call.name, input: call.input });
 
-      const result = await runTool(call.name, call.input, context);
+      const result = await runTool(call.name, call.input, {
+        dataSources: run.scope,
+        searchTopK,
+        refs: refs[index],
+      });
       await finishToolCall({
         id: ids[index],
+        conversationId: run.conversation.id,
         status: result.ok ? "succeeded" : "errored",
         output: result.output,
+        sources: result.sources ?? [],
       });
 
       run.onEvent?.({ type: "tool-result", name: call.name, ok: result.ok });
     }),
   );
+}
+
+/**
+ * Each call's refs, in call order, continuing from `offset`: the refs the
+ * conversation already handed out. A call whose refs would run past the last
+ * one gets none, and its tool says the conversation is out of refs.
+ */
+function allocateRefs(counts: number[], offset: number): string[][] {
+  let next = offset;
+  return counts.map((count) => {
+    if (next + count > refCount) return [];
+
+    const refs = Array.from({ length: count }, (_, i) => refAt(next + i));
+    next += count;
+    return refs;
+  });
 }
 
 async function fail(run: AnswerRun, error: string): Promise<AnswerOutcome> {

@@ -1,4 +1,5 @@
 import { findLatestRevision, loadDocumentText } from "@/server/documents";
+import { refsExhausted } from "../citations";
 import { formatId, parseId, type ParsedId } from "../ids";
 import { documentOpenTag, fitLines, maxToolOutputCharacters } from "./format";
 import {
@@ -8,7 +9,7 @@ import {
   readText,
   type Invalid,
 } from "./input";
-import type { AnswerTool, ToolContext, ToolResult } from "./types";
+import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
 
 // Reads a document's latest revision from its processed copy: the text its
 // chunks were cut from. Every result, footer included, fits in
@@ -59,6 +60,8 @@ async function readDocument(
 ): Promise<ToolResult> {
   const parsed = parseReadInput(input, context);
   if (isInvalid(parsed)) return { ok: false, output: parsed.invalid };
+  const ref = context.refs.at(0);
+  if (ref === undefined) return { ok: false, output: refsExhausted };
 
   const id = formatId(parsed.dataSource, parsed.path);
   const revision = await findLatestRevision({
@@ -85,15 +88,37 @@ async function readDocument(
   }
 
   const openTag = documentOpenTag({
+    ref,
     id,
     title: revision.title,
     sourceUpdatedAt: revision.sourceUpdatedAt,
     tags: revision.tags,
   });
+  // What the block's ref points to; each reader adds the text it showed.
+  const source = {
+    ref,
+    dataSourceId: parsed.dataSource.id,
+    documentId: parsed.path,
+    revisionId: revision.id,
+    title: revision.title,
+  };
   return parsed.grep === undefined
-    ? readSlice({ id, openTag, fullText: text.fullText, offset: parsed.offset })
-    : grepLines({ openTag, fullText: text.fullText, grep: parsed.grep });
+    ? readSlice({
+        id,
+        openTag,
+        source,
+        fullText: text.fullText,
+        offset: parsed.offset,
+      })
+    : grepLines({
+        openTag,
+        source,
+        fullText: text.fullText,
+        grep: parsed.grep,
+      });
 }
+
+type SourceWithoutText = Omit<ToolSource, "text">;
 
 /**
  * One slice from `offset`, as long as the cap allows. It ends after a line
@@ -104,11 +129,13 @@ async function readDocument(
 function readSlice({
   id,
   openTag,
+  source,
   fullText,
   offset,
 }: {
   id: string;
   openTag: string;
+  source: SourceWithoutText;
   fullText: string;
   offset: number;
 }): ToolResult {
@@ -137,7 +164,11 @@ function readSlice({
   const slice = fullText.slice(offset, end);
   // A slice ending at a line break already ends with its "\n".
   const close = slice.endsWith("\n") ? "</document>" : "\n</document>";
-  return { ok: true, output: `${openTag}\n${slice}${close}\n${footer}` };
+  return {
+    ok: true,
+    output: `${openTag}\n${slice}${close}\n${footer}`,
+    sources: [{ ...source, text: slice }],
+  };
 }
 
 function sliceFooter({
@@ -168,10 +199,12 @@ function isHighSurrogate(code: number): boolean {
  */
 function grepLines({
   openTag,
+  source,
   fullText,
   grep,
 }: {
   openTag: string;
+  source: SourceWithoutText;
   fullText: string;
   grep: string;
 }): ToolResult {
@@ -193,7 +226,7 @@ function grepLines({
   }
 
   // The tag counts as one line; the closing tag goes with the footer.
-  const { text } = fitLines([openTag, ...matches], (shown) => {
+  const { text, shown } = fitLines([openTag, ...matches], (shown) => {
     const shownMatches = Math.max(0, shown - 1);
     const note =
       shownMatches < matches.length
@@ -201,7 +234,14 @@ function grepLines({
         : `[${matches.length} matching ${matches.length === 1 ? "line" : "lines"}.]`;
     return `</document>\n${note}`;
   });
-  return { ok: true, output: text };
+  // The source is the matching lines shown; without the tag, no ref shows.
+  const shownMatches = matches.slice(0, Math.max(0, shown - 1));
+  return {
+    ok: true,
+    output: text,
+    sources:
+      shown > 0 ? [{ ...source, text: shownMatches.join("\n") }] : undefined,
+  };
 }
 
 /**

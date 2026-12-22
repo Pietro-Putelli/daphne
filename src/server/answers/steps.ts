@@ -9,6 +9,7 @@ import {
 } from "@/server/db";
 import type { LlmPart, LlmStop } from "@/server/llm";
 import type { ConversationId, MessageId } from "./conversations";
+import type { ToolSource } from "./tools";
 
 // The steps of an agent message, as the model produced them, and its tool
 // calls. Replay rebuilds every later request from these rows, so they hold
@@ -59,8 +60,9 @@ export async function saveStep({
 }
 
 /**
- * Saves the step's tool calls as `running`, all in one statement. Returns
- * their ids in the order of `calls`.
+ * Saves the step's tool calls as `running`, all in one statement, with the
+ * number of citation refs each was given. Returns their ids in the order of
+ * `calls`.
  */
 export async function startToolCalls({
   messageId,
@@ -69,19 +71,26 @@ export async function startToolCalls({
 }: {
   messageId: MessageId;
   step: number;
-  calls: { callId: string; tool: string; input: unknown }[];
+  calls: {
+    callId: string;
+    tool: string;
+    input: unknown;
+    refsAllocated: number;
+  }[];
 }): Promise<ToolCallId[]> {
   if (calls.length === 0) return [];
 
   const rows = await getDb()`
-    INSERT INTO tool_calls (message_id, step, call_id, tool, input, status)
+    INSERT INTO tool_calls
+      (message_id, step, call_id, tool, input, status, refs_allocated)
     SELECT ${messageId}, ${step}, call.call_id, call.tool, call.input::json,
-      'running'
+      'running', call.refs_allocated
     FROM unnest(
       ${calls.map((call) => call.callId)}::text[],
       ${calls.map((call) => call.tool)}::text[],
-      ${calls.map((call) => JSON.stringify(call.input ?? null))}::text[]
-    ) AS call(call_id, tool, input)
+      ${calls.map((call) => JSON.stringify(call.input ?? null))}::text[],
+      ${calls.map((call) => call.refsAllocated)}::integer[]
+    ) AS call(call_id, tool, input, refs_allocated)
     RETURNING id, call_id
   `;
 
@@ -101,27 +110,51 @@ export async function startToolCalls({
 }
 
 /**
- * Finishes a running tool call with exactly the text the model will receive.
- * Throws if the call is not running any more.
+ * Finishes a running tool call with exactly the text the model will receive,
+ * and saves what each ref in that text points to, in one transaction: a ref
+ * the model can see always has its source. Throws if the call is not running
+ * any more, or if a ref is already taken in the conversation.
  */
 export async function finishToolCall({
   id,
+  conversationId,
   status,
   output,
+  sources,
 }: {
   id: ToolCallId;
+  conversationId: ConversationId;
   status: "succeeded" | "errored";
   output: string;
+  sources: ToolSource[];
 }): Promise<void> {
-  const updated = await getDb()`
-    UPDATE tool_calls
-    SET status = ${status}, output = ${output}, finished_at = now()
-    WHERE id = ${id} AND status = 'running'
-    RETURNING id
-  `;
-  if (updated.length === 0) {
-    throw new Error(`Tool call ${id} is not running.`);
-  }
+  await getDb().begin(async (tx) => {
+    const updated = await tx`
+      UPDATE tool_calls
+      SET status = ${status}, output = ${output}, finished_at = now()
+      WHERE id = ${id} AND status = 'running'
+      RETURNING id
+    `;
+    if (updated.length === 0) {
+      throw new Error(`Tool call ${id} is not running.`);
+    }
+    if (sources.length === 0) return;
+
+    await tx`
+      INSERT INTO sources (conversation_id, ref, tool_call_id, data_source_id,
+        document_id, revision_id, title, text)
+      SELECT ${conversationId}, source.ref, ${id}, source.data_source_id,
+        source.document_id, source.revision_id, source.title, source.text
+      FROM unnest(
+        ${sources.map((source) => source.ref)}::text[],
+        ${sources.map((source) => source.dataSourceId)}::bigint[],
+        ${sources.map((source) => source.documentId)}::text[],
+        ${sources.map((source) => source.revisionId)}::bigint[],
+        ${sources.map((source) => source.title)}::text[],
+        ${sources.map((source) => source.text)}::text[]
+      ) AS source(ref, data_source_id, document_id, revision_id, title, text)
+    `;
+  });
 }
 
 /** One question and the steps of its answer, as replay needs them. */
