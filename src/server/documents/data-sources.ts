@@ -1,12 +1,12 @@
-import { getDb } from "../db";
 import {
+  getDb,
   isRowId,
   parseBoolean,
   parseDate,
   parseInteger,
   parseText,
   rowIdNumber,
-} from "./rows";
+} from "../db";
 
 /** The `data_sources.id` of a data source. */
 export type DataSourceId = number & { readonly __brand: "DataSourceId" };

@@ -1,7 +1,6 @@
-import { getDb } from "../db";
+import { getDb, parseText } from "../db";
 import type { DataSource } from "./data-sources";
 import { parseDocumentRevision, type DocumentRevision } from "./revisions";
-import { parseText } from "./rows";
 
 // Browsing reads the latest revisions in Postgres: folder listings, title
 // search and tag filters, with no question to embed. Every query keeps

@@ -8,6 +8,7 @@ export {
   findDataSource,
   findDataSources,
   listDataSources,
+  parseDataSourceId,
   updateDataSourceSettings,
   type DataSource,
   type DataSourceId,

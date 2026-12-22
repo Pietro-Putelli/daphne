@@ -1,13 +1,13 @@
-import { getDb } from "../db";
 import { parseDataSourceId, type DataSourceId } from "./data-sources";
 import {
+  getDb,
   isRowId,
   parseDate,
   parseInteger,
   parseText,
   parseTextArray,
   rowIdNumber,
-} from "./rows";
+} from "../db";
 
 // Each row of the `documents` table is one revision of a document. A document
 // is identified by (dataSourceId, documentId) and has at most one `latest`

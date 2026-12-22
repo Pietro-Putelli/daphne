@@ -1,8 +1,8 @@
 import { QdrantClient, type Schemas } from "@qdrant/js-client-rest";
+import { parseInteger, parseText, parseTextArray } from "../db";
 import { qdrantApiKey, qdrantUrl } from "../env";
 import type { DataSource } from "./data-sources";
 import { embeddingDimensions, embeddingModels } from "./embedder";
-import { parseInteger, parseText, parseTextArray } from "./rows";
 
 // Daphne's only access to Qdrant: no other file imports the client.
 //
