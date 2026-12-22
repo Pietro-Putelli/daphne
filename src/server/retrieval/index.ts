@@ -3,4 +3,9 @@
 // the documents module. Code outside this folder imports from here, never from
 // a file inside it.
 export { runBrowse } from "./browse-request";
-export { parseSearchRequest, runSearch } from "./search-request";
+export {
+  parseSearchRequest,
+  queryTokensError,
+  runSearch,
+  searchLimits,
+} from "./search-request";

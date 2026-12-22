@@ -4,6 +4,7 @@ import {
   tokenizerFor,
   searchDocuments,
   type SearchFilter,
+  type DataSource,
   type SearchHit,
 } from "@/server/documents";
 
@@ -89,17 +90,9 @@ export async function runSearch(
     return { kind: "unknown-data-sources", names: missing };
   }
 
-  // Characters don't bound tokens (an emoji can take several): count them
-  // with each model's own tokenizer, so a long query is the caller's error,
-  // not a failed embedding call.
-  for (const model of new Set(dataSources.map((d) => d.embeddingModel))) {
-    const tokens = tokenizerFor(model)?.encode(request.query).length ?? 0;
-    if (tokens > maxQueryTokens) {
-      return {
-        kind: "invalid",
-        reason: `query must be at most ${maxQueryTokens} tokens`,
-      };
-    }
+  const tooLong = queryTokensError(request.query, dataSources);
+  if (tooLong) {
+    return { kind: "invalid", reason: tooLong };
   }
 
   return {
@@ -111,6 +104,25 @@ export async function runSearch(
       filter: request.filter,
     }),
   };
+}
+
+/**
+ * Why `query` is too long to embed for one of `dataSources`, or null.
+ * Characters don't bound tokens (an emoji can take several): this counts them
+ * with each model's own tokenizer, so a long query is the caller's error, not
+ * a failed embedding call.
+ */
+export function queryTokensError(
+  query: string,
+  dataSources: DataSource[],
+): string | null {
+  for (const model of new Set(dataSources.map((d) => d.embeddingModel))) {
+    const tokens = tokenizerFor(model)?.encode(query).length ?? 0;
+    if (tokens > maxQueryTokens) {
+      return `query must be at most ${maxQueryTokens} tokens`;
+    }
+  }
+  return null;
 }
 
 /**
