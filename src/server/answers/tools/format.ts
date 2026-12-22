@@ -6,8 +6,7 @@ import { formatId } from "../ids";
 
 /**
  * The most characters `read_document`, `find_documents` and `list_folder`
- * return, footer included (decision 10). `semantic_search` has no cap: top-K
- * bounds it.
+ * return, footer included. `semantic_search` has no cap: top-K bounds it.
  */
 export const maxToolOutputCharacters = 8_000;
 
@@ -27,6 +26,33 @@ export function escapeAttribute(value: string): string {
 }
 
 /**
+ * `<document id="ops/runbooks/failover.md" title="Database failover"
+ * updated="2026-03-04" tags="incident, db">`: opens a block of document text
+ * in `semantic_search` and `read_document`.
+ */
+export function documentOpenTag({
+  id,
+  title,
+  sourceUpdatedAt,
+  tags,
+}: {
+  id: string;
+  title: string;
+  sourceUpdatedAt: Date;
+  tags: string[];
+}): string {
+  const attributes = [
+    `id="${escapeAttribute(id)}"`,
+    `title="${escapeAttribute(title)}"`,
+    `updated="${formatDay(sourceUpdatedAt)}"`,
+  ];
+  if (tags.length > 0) {
+    attributes.push(`tags="${escapeAttribute(tags.join(", "))}"`);
+  }
+  return `<document ${attributes.join(" ")}>`;
+}
+
+/**
  * `ops/runbooks/failover.md | Database failover | updated 2026-03-04 | tags:
  * incident, db`, on one line. No ref: a title is not evidence.
  */
@@ -39,8 +65,9 @@ export function documentLine(
     revision.title.replace(/\s+/g, " ").trim(),
     `updated ${formatDay(revision.sourceUpdatedAt)}`,
   ];
-  if (revision.tags.length > 0)
+  if (revision.tags.length > 0) {
     fields.push(`tags: ${revision.tags.join(", ")}`);
+  }
   return fields.join(" | ");
 }
 

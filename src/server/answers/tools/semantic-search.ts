@@ -5,8 +5,8 @@ import {
   type SearchHit,
 } from "@/server/documents";
 import { queryTokensError, searchLimits } from "@/server/retrieval";
-import { parseFolderId } from "../ids";
-import { escapeAttribute, formatDay } from "./format";
+import { parseId } from "../ids";
+import { documentOpenTag } from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -35,7 +35,7 @@ export const semanticSearchTool: AnswerTool = {
         under: {
           type: "string",
           description:
-            'Only search below this folder or data source, e.g. "ops/runbooks/" or "ops/".',
+            'Only search inside this data source, folder or document id, e.g. "ops/", "ops/runbooks/" or "ops/runbooks/failover.md".',
         },
         tags: {
           type: "array",
@@ -80,10 +80,13 @@ async function searchChunks(
 }
 
 /**
- * `under` narrows the scope to one data source: "eh/" searches all of it, and
- * "eh/runbooks/" adds a folder filter. Folder ids in Qdrant carry no data
- * source name, so the folder filter alone would match `runbooks/` in every
- * data source: the data source must be narrowed too.
+ * `under` narrows the scope to one data source: "eh/" searches all of it,
+ * and a folder or document id adds a `parents` filter. A chunk's `parents`
+ * start with its document id, then each folder above it, so one filter serves
+ * both: "eh/runbooks/" keeps that folder's chunks, and
+ * "eh/runbooks/failover.md" only that document's, to find the right part of
+ * a long document when grep has no word to match. Those ids carry no data
+ * source name in Qdrant, so the data source must be narrowed too.
  */
 function parseSearchInput(
   input: unknown,
@@ -111,11 +114,11 @@ function parseSearchInput(
   if (isInvalid(under)) return under;
   if (under === undefined) return { query, dataSources: scope, filter };
 
-  const folder = parseFolderId(under, scope);
-  if ("invalid" in folder) return folder;
-  if (folder.path !== "") filter.parents = { in: [folder.path] };
+  const scoped = parseId(under, scope);
+  if ("invalid" in scoped) return scoped;
+  if (scoped.path !== "") filter.parents = { in: [scoped.path] };
 
-  return { query, dataSources: [folder.dataSource], filter };
+  return { query, dataSources: [scoped.dataSource], filter };
 }
 
 type DocumentHits = { first: SearchHit; chunks: SearchHit[] };
@@ -137,14 +140,12 @@ function groupByDocument(hits: SearchHit[]): DocumentHits[] {
  * does; "[…]" marks text left out between two chunks.
  */
 function documentBlock({ first, chunks }: DocumentHits): string {
-  const attributes = [
-    `id="${escapeAttribute(`${first.dataSource}/${first.documentId}`)}"`,
-    `title="${escapeAttribute(first.title)}"`,
-    `updated="${formatDay(first.sourceUpdatedAt)}"`,
-  ];
-  if (first.tags.length > 0) {
-    attributes.push(`tags="${escapeAttribute(first.tags.join(", "))}"`);
-  }
+  const openTag = documentOpenTag({
+    id: `${first.dataSource}/${first.documentId}`,
+    title: first.title,
+    sourceUpdatedAt: first.sourceUpdatedAt,
+    tags: first.tags,
+  });
 
   const ordered = chunks.toSorted((a, b) => a.chunkIndex - b.chunkIndex);
   const parts = ordered.flatMap((chunk, i) => {
@@ -153,5 +154,5 @@ function documentBlock({ first, chunks }: DocumentHits): string {
     return isAdjacent ? [chunk.text.trim()] : ["[…]", chunk.text.trim()];
   });
 
-  return `<document ${attributes.join(" ")}>\n${parts.join("\n\n")}\n</document>`;
+  return `${openTag}\n${parts.join("\n\n")}\n</document>`;
 }

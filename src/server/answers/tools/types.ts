@@ -8,7 +8,7 @@ export type ToolContext = {
    * filters from the model can narrow this, never widen it.
    */
   dataSources: DataSource[];
-  /** Chunks this `semantic_search` call may return (decision 6). */
+  /** Chunks this `semantic_search` call may return. */
   searchTopK: number;
 };
 
