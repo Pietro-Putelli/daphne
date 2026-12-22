@@ -18,6 +18,7 @@
     "ingest": "bun run cli/ingest.ts",
     "search": "bun run cli/search.ts",
     "ask": "bun run cli/ask.ts",
+    "chat": "bun run cli/chat.ts",
     "llm": "bun run cli/dev/llm.ts",
     "tool": "bun run cli/dev/tool.ts",
     "conversation": "bun run cli/dev/conversation.ts",
@@ -57,6 +58,8 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "marked": "18.4.4",
+    "marked-terminal": "7.3.1",
     "prettier": "3.10.1",
     "typescript": "~5.9.3"
   }

@@ -7,8 +7,8 @@ builds on what was already found.
 
 **Code:** `src/server/answers/` (`loop.ts`, `replay.ts`, `prompt.ts`,
 `conversations.ts`, `steps.ts`, `ids.ts`, `tools/`), `src/server/llm/`,
-`cli/ask.ts`, and the debug commands `cli/dev/llm.ts`, `cli/dev/tool.ts`,
-`cli/dev/conversation.ts`.
+`cli/ask.ts`, `cli/chat.ts`, and the debug commands `cli/dev/llm.ts`,
+`cli/dev/tool.ts`, `cli/dev/conversation.ts`.
 
 ```sh
 bun run ask "Why did we choose Qdrant?" --data-source architecture-decisions
@@ -18,6 +18,22 @@ bun run ask "What does it depend on?" --conversation <uid>
 The answer streams to stdout. Tool calls, the run's steps, tokens and
 seconds, and the `--conversation` to continue with go to stderr. Ctrl-C
 cancels the answer.
+
+## Try it
+
+```sh
+make dev-data                                    # once: upload and ingest the sample docs
+make chat                                        # every data source
+make chat DATA_SOURCES="architecture-decisions"  # or only some
+```
+
+`make chat` starts the dev services, then opens a prompt in a new
+conversation, answered by `ANSWER_MODEL` (Anthropic's Claude Opus unless set).
+Each question goes into that conversation; the answer renders as Markdown one block at a
+time, with each tool call on a dim line and the steps, tokens (with those read
+from the prompt cache) and seconds after it. Ctrl-C cancels an answer and returns to the prompt; Ctrl-C or
+Ctrl-D at an empty prompt quits. `bun run ask` stays the one-shot command,
+for scripts and the evaluations.
 
 ## How a run works
 
