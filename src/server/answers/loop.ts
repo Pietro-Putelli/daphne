@@ -67,7 +67,9 @@ export type AnswerOutcome =
 export type AnswerEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string; input: unknown }
-  | { type: "tool-result"; name: string; ok: boolean }
+  | { type: "tool-result"; name: string; ok: true }
+  // `error` is the reason the model received: safe to show, no internals.
+  | { type: "tool-result"; name: string; ok: false; error: string }
   | { type: "done"; outcome: AnswerOutcome };
 
 /** Why the question can't be asked, or null. */
@@ -375,7 +377,16 @@ async function runTools(
         sources: result.sources ?? [],
       });
 
-      run.onEvent?.({ type: "tool-result", name: call.name, ok: result.ok });
+      run.onEvent?.(
+        result.ok
+          ? { type: "tool-result", name: call.name, ok: true }
+          : {
+              type: "tool-result",
+              name: call.name,
+              ok: false,
+              error: result.output,
+            },
+      );
     }),
   );
 }
