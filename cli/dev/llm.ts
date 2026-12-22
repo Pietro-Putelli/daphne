@@ -149,7 +149,7 @@ function printTurn(turn: LlmTurn) {
 
   console.log(`stop: ${turn.stop} (${turn.rawStop})`);
   console.log(
-    `usage: ${turn.usage.inputTokens} in, ${turn.usage.outputTokens} out`,
+    `usage: ${turn.usage.inputTokens} in (${turn.usage.cachedInputTokens} cached), ${turn.usage.outputTokens} out`,
   );
 }
 

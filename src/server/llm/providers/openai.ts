@@ -85,6 +85,7 @@ export class OpenAiClient implements LlmClient {
       rawStop: rawStopOf(response),
       usage: {
         inputTokens: usage?.input_tokens ?? 0,
+        cachedInputTokens: usage?.input_tokens_details.cached_tokens ?? 0,
         outputTokens: usage?.output_tokens ?? 0,
       },
     };

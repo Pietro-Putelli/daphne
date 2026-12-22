@@ -54,8 +54,15 @@ export type LlmTurn = {
   parts: LlmPart[];
   stop: LlmStop;
   rawStop: string;
-  /** `inputTokens` counts the whole prompt, cached or not. */
-  usage: { inputTokens: number; outputTokens: number };
+  /**
+   * `inputTokens` counts the whole prompt, cached or not;
+   * `cachedInputTokens` is the part read from the provider's prompt cache.
+   */
+  usage: {
+    inputTokens: number;
+    cachedInputTokens: number;
+    outputTokens: number;
+  };
 };
 
 export type LlmTurnRequest = {

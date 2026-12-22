@@ -43,6 +43,8 @@ export type AnswerUsage = {
   /** Model calls made, the forced last one included. */
   steps: number;
   inputTokens: number;
+  /** The part of `inputTokens` read from the prompt cache. */
+  cachedInputTokens: number;
   outputTokens: number;
 };
 
@@ -123,7 +125,7 @@ export async function answerQuestion({
     scope,
     signal,
     onEvent,
-    usage: { steps: 0, inputTokens: 0, outputTokens: 0 },
+    usage: { steps: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
   };
 
   let outcome: AnswerOutcome;
@@ -205,6 +207,7 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
 
     run.usage.steps += 1;
     run.usage.inputTokens += turn.usage.inputTokens;
+    run.usage.cachedInputTokens += turn.usage.cachedInputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
 
     const finished = await finishIfDone(run, turn, isFinalStep);

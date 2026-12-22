@@ -88,6 +88,7 @@ export class AnthropicClient implements LlmClient {
             usage.input_tokens +
             (usage.cache_creation_input_tokens ?? 0) +
             (usage.cache_read_input_tokens ?? 0),
+          cachedInputTokens: usage.cache_read_input_tokens ?? 0,
           outputTokens: usage.output_tokens,
         },
       };
