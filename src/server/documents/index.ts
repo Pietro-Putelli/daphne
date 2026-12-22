@@ -25,6 +25,7 @@ export {
   type NewDocumentRevision,
 } from "./revisions";
 export { renderDocumentTree, sectionText, type Section } from "./sections";
+export { loadDocumentText, type DocumentText } from "./texts";
 export {
   maxChunkTokens,
   splitDocument,

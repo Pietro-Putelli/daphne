@@ -1,5 +1,6 @@
 import {
   deleteObject,
+  getObject,
   listObjects,
   processedPrefix,
   putObject,
@@ -57,6 +58,42 @@ export async function saveDocumentText({
   });
 }
 
+/** The largest processed copy `loadDocumentText` reads, in bytes. */
+const maxDocumentTextCopyBytes = 32 * 1024 * 1024;
+
+/**
+ * Reads the processed copy of the document's text with this content hash.
+ *
+ * Returns null when there is no copy: the document was ingested before
+ * processed copies existed, and `bun run rechunk` writes them. Throws when
+ * the copy is over 32 MiB or not a processed copy.
+ */
+export async function loadDocumentText({
+  dataSource,
+  documentId,
+  contentHash,
+}: {
+  dataSource: DataSource;
+  documentId: string;
+  contentHash: string;
+}): Promise<DocumentText | null> {
+  const key = `${documentTextPrefix({ dataSource, documentId })}${contentHash}.json`;
+  const stored = await getObject(key, { maxBytes: maxDocumentTextCopyBytes });
+  if (!stored) return null;
+
+  if (!stored.body) {
+    throw new Error(
+      `Processed copy ${key} is over ${maxDocumentTextCopyBytes} bytes.`,
+    );
+  }
+
+  const text: unknown = JSON.parse(new TextDecoder().decode(stored.body));
+  if (!isDocumentText(text)) {
+    throw new Error(`${key} does not hold a processed copy.`);
+  }
+  return text;
+}
+
 /**
  * Deletes every processed copy of the document, of all its revisions: a
  * deleted document is removed everywhere (answers keep their own copy of what
@@ -89,4 +126,29 @@ function documentTextPrefix({
   documentId: string;
 }): string {
   return `${processedPrefix}${dataSource.uid}/${documentId}/`;
+}
+
+function isDocumentText(value: unknown): value is DocumentText {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "fullText" in value &&
+    typeof value.fullText === "string" &&
+    "sections" in value &&
+    isSection(value.sections)
+  );
+}
+
+function isSection(value: unknown): value is Section {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "prefix" in value &&
+    (value.prefix === null || typeof value.prefix === "string") &&
+    "content" in value &&
+    (value.content === null || typeof value.content === "string") &&
+    "sections" in value &&
+    Array.isArray(value.sections) &&
+    value.sections.every(isSection)
+  );
 }
