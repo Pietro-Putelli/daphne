@@ -19,6 +19,10 @@ export type ParsedId = {
  * Splits `id` into a data source of `scope` and a path, or says why it can't.
  * Rejects `..` and `.` segments, empty segments (`//`), and data sources
  * outside `scope`.
+ *
+ * A bare data source name (`ops`) is read as its root (`ops/`): models often
+ * leave the slash out, and refusing cost a whole step. It can't be mistaken
+ * for a document, whose id always has a "/".
  */
 export function parseId(
   id: string,
@@ -26,11 +30,12 @@ export function parseId(
 ): ParsedId | { invalid: string } {
   const slash = id.indexOf("/");
   if (slash <= 0) {
-    const isRootWithoutSlash = scope.some((candidate) => candidate.name === id);
+    const root = scope.find((candidate) => candidate.name === id);
+    if (root) return { dataSource: root, path: "" };
+
+    const names = scope.map((candidate) => candidate.name).join(", ");
     return {
-      invalid: isRootWithoutSlash
-        ? `"${id}" is not an id: the root of data source ${id} is "${id}/".`
-        : `"${id}" is not an id: ids look like <data source>/<path>.`,
+      invalid: `"${id}" is not an id: ids look like <data source>/<path>, and the data sources are ${names}.`,
     };
   }
 
