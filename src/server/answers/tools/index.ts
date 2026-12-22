@@ -1,5 +1,6 @@
 import { findDocumentsTool } from "./find-documents";
 import { listFolderTool } from "./list-folder";
+import { readDocumentTool } from "./read-document";
 import { semanticSearchTool } from "./semantic-search";
 import type { AnswerTool, ToolContext, ToolResult } from "./types";
 
@@ -13,6 +14,7 @@ export type { AnswerTool, ToolContext, ToolResult } from "./types";
 export const answerTools: AnswerTool[] = [
   findDocumentsTool,
   listFolderTool,
+  readDocumentTool,
   semanticSearchTool,
 ].toSorted((a, b) => (a.definition.name < b.definition.name ? -1 : 1));
 
