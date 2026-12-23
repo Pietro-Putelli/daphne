@@ -14,10 +14,13 @@ export {
 export {
   finishToolCall,
   loadReplayRows,
+  loadStepUsage,
   saveStep,
   startToolCalls,
   type ReplayExchange,
   type ReplayStep,
+  type ReplayToolCall,
+  type StepUsage,
   type ToolCallId,
   type ToolCallStatus,
 } from "./steps";
@@ -38,6 +41,7 @@ export {
   type AnswerUsage,
 } from "./loop";
 export { answerSystemPrompt, maxToolSteps } from "./prompt";
+export { estimateRequest, estimateTokens } from "./context";
 export { renderMessages } from "./replay";
 export {
   citeDirective,

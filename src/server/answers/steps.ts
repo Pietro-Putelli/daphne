@@ -8,7 +8,11 @@ import {
   rowIdNumber,
 } from "@/server/db";
 import type { LlmPart, LlmStop } from "@/server/llm";
-import type { ConversationId, MessageId } from "./conversations";
+import {
+  parseMessageId,
+  type ConversationId,
+  type MessageId,
+} from "./conversations";
 import type { ToolSource } from "./tools";
 
 // The steps of an agent message, as the model produced them, and its tool
@@ -33,7 +37,9 @@ export async function saveStep({
   model,
   parts,
   stop,
+  estimatedInputTokens,
   inputTokens,
+  cachedInputTokens,
   outputTokens,
 }: {
   messageId: MessageId;
@@ -43,7 +49,10 @@ export async function saveStep({
   model: string;
   parts: LlmPart[];
   stop: LlmStop;
+  /** What the request was expected to hold, before the call. */
+  estimatedInputTokens: number;
   inputTokens: number;
+  cachedInputTokens: number;
   outputTokens: number;
 }): Promise<void> {
   // Bound as text, then cast: Bun.SQL JSON-encodes a string bound straight
@@ -51,10 +60,13 @@ export async function saveStep({
   await getDb()`
     INSERT INTO message_steps (
       message_id, step, forced_final, provider, model, parts, stop,
-      input_tokens, output_tokens
+      estimated_input_tokens, input_tokens, cached_input_tokens,
+      output_tokens
     ) VALUES (
       ${messageId}, ${step}, ${forcedFinal}, ${provider}, ${model},
-      ${JSON.stringify(parts)}::text::json, ${stop}, ${inputTokens}, ${outputTokens}
+      ${JSON.stringify(parts)}::text::json, ${stop},
+      ${estimatedInputTokens}, ${inputTokens}, ${cachedInputTokens},
+      ${outputTokens}
     )
   `;
 }
@@ -159,23 +171,34 @@ export async function finishToolCall({
 
 /** One question and the steps of its answer, as replay needs them. */
 export type ReplayExchange = {
+  /** The answer's message, which the steps belong to. */
+  messageId: MessageId;
   question: string;
   askedAt: Date;
   steps: ReplayStep[];
 };
 
 export type ReplayStep = {
+  step: number;
   forcedFinal: boolean;
   /** The provider that produced `parts`. */
   provider: string;
   parts: LlmPart[];
+  /** What producing `parts` cost, thinking included. */
+  outputTokens: number;
   /** In the order they were saved. */
-  toolCalls: {
-    callId: string;
-    status: ToolCallStatus;
-    /** Null while the call is running, or if its run died. */
-    output: string | null;
-  }[];
+  toolCalls: ReplayToolCall[];
+};
+
+export type ReplayToolCall = {
+  id: ToolCallId;
+  /** The provider's id, which pairs the result with its call. */
+  callId: string;
+  tool: string;
+  input: unknown;
+  status: ToolCallStatus;
+  /** Null while the call is running, or if its run died. */
+  output: string | null;
 };
 
 /**
@@ -219,13 +242,13 @@ export async function loadReplayRows(
   );
   const [stepRows, toolCallRows] = await Promise.all([
     sql`
-      SELECT message_id, step, forced_final, provider, parts
+      SELECT message_id, step, forced_final, provider, parts, output_tokens
       FROM message_steps
       WHERE message_id = ANY(${messageIds}::bigint[])
       ORDER BY message_id, step
     `,
     sql`
-      SELECT message_id, step, call_id, status, output
+      SELECT id, message_id, step, call_id, tool, input, status, output
       FROM tool_calls
       WHERE message_id = ANY(${messageIds}::bigint[])
       ORDER BY id
@@ -237,31 +260,80 @@ export async function loadReplayRows(
   for (const row of stepRows) {
     const messageId = rowIdNumber(row.message_id);
     const step: ReplayStep = {
+      step: parseInteger(row.step),
       forcedFinal: parseBoolean(row.forced_final),
       provider: parseText(row.provider),
       parts: parseParts(row.parts),
+      outputTokens: parseInteger(row.output_tokens),
       toolCalls: [],
     };
 
     const steps = stepsByMessage.get(messageId) ?? [];
     steps.push(step);
     stepsByMessage.set(messageId, steps);
-    stepsByKey.set(`${messageId}:${parseInteger(row.step)}`, step);
+    stepsByKey.set(`${messageId}:${step.step}`, step);
   }
 
   for (const row of toolCallRows) {
     const key = `${rowIdNumber(row.message_id)}:${parseInteger(row.step)}`;
     stepsByKey.get(key)?.toolCalls.push({
+      id: parseToolCallId(row.id),
       callId: parseText(row.call_id),
+      tool: parseText(row.tool),
+      input: row.input,
       status: parseToolCallStatus(row.status),
       output: row.output === null ? null : parseText(row.output),
     });
   }
 
   return answers.map((row: Record<string, unknown>) => ({
+    messageId: parseMessageId(row.id),
     question: parseText(row.content),
     askedAt: parseDate(row.created_at),
     steps: stepsByMessage.get(rowIdNumber(row.id)) ?? [],
+  }));
+}
+
+/** What one saved step's request was expected to hold, and what it cost. */
+export type StepUsage = {
+  messageId: MessageId;
+  step: number;
+  inputTokens: number;
+  /** Null on steps saved before these were measured. */
+  measured: {
+    estimatedInputTokens: number;
+    cachedInputTokens: number;
+  } | null;
+};
+
+/**
+ * Every step saved in the conversation, in order. Unlike replay, it includes
+ * the steps of answers that failed or were cancelled: they cost tokens too.
+ */
+export async function loadStepUsage(
+  conversationId: ConversationId,
+): Promise<StepUsage[]> {
+  const rows = await getDb()`
+    SELECT step.message_id, step.step, step.input_tokens,
+      step.estimated_input_tokens, step.cached_input_tokens
+    FROM message_steps step
+    JOIN messages ON messages.id = step.message_id
+    WHERE messages.conversation_id = ${conversationId}
+    ORDER BY step.message_id, step.step
+  `;
+
+  return rows.map((row: Record<string, unknown>) => ({
+    messageId: parseMessageId(row.message_id),
+    step: parseInteger(row.step),
+    inputTokens: parseInteger(row.input_tokens),
+    // The two columns were added together, and saveStep sets both.
+    measured:
+      row.estimated_input_tokens === null
+        ? null
+        : {
+            estimatedInputTokens: parseInteger(row.estimated_input_tokens),
+            cachedInputTokens: parseInteger(row.cached_input_tokens),
+          },
   }));
 }
 

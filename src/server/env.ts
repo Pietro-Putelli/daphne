@@ -64,6 +64,22 @@ export function answerModelSpec(value: string | undefined): string {
   return value;
 }
 
+/**
+ * The size, in tokens, to keep an answer's requests under; 100,000 unless
+ * ANSWER_CONTEXT_BUDGET says otherwise.
+ */
+export function answerContextBudget(value: string | undefined): number {
+  if (value === undefined || value === "") return 100_000;
+
+  const budget = Number(value);
+  if (!Number.isInteger(budget) || budget < 2_000 || budget > 500_000) {
+    throw new Error(
+      "ANSWER_CONTEXT_BUDGET must be a whole number from 2000 to 500000.",
+    );
+  }
+  return budget;
+}
+
 /** Files ingest processes at once; 4 unless INGEST_CONCURRENCY says otherwise. */
 export function ingestConcurrency(value: string | undefined): number {
   if (value === undefined || value === "") return 4;

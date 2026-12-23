@@ -1,4 +1,4 @@
-import { answerModelSpec } from "@/server/env";
+import { answerContextBudget, answerModelSpec } from "@/server/env";
 import type { DataSource } from "@/server/documents";
 import {
   LlmError,
@@ -16,6 +16,7 @@ import {
   type MessageId,
 } from "./conversations";
 import { parseCitedRefs, refAt, refCount, refsFor } from "./citations";
+import { estimateRequest } from "./context";
 import { answerSystemPrompt, maxToolSteps } from "./prompt";
 import { renderMessages } from "./replay";
 import {
@@ -109,6 +110,8 @@ export async function answerQuestion({
   let client: LlmClient;
   try {
     client = llmClientFor(answerModelSpec(process.env.ANSWER_MODEL));
+    // Only checked, so that a bad value is reported like a bad model name.
+    answerContextBudget(process.env.ANSWER_CONTEXT_BUDGET);
   } catch (error) {
     return { kind: "invalid", reason: errorMessage(error) };
   }
@@ -183,6 +186,7 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       run.conversation.id,
       run.agentMessageId,
     );
+    const estimatedInputTokens = estimateRequest(exchanges);
 
     const messages = renderMessages(exchanges, {
       dataSourceNames: run.scope.map((dataSource) => dataSource.name),
@@ -208,7 +212,9 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       model: run.client.model,
       parts: turn.parts,
       stop: turn.stop,
+      estimatedInputTokens,
       inputTokens: turn.usage.inputTokens,
+      cachedInputTokens: turn.usage.cachedInputTokens,
       outputTokens: turn.usage.outputTokens,
     });
 
