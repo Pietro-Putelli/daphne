@@ -49,8 +49,8 @@ function assertScratch(name: string) {
 
 /**
  * Deletes the scratch data source's chunks and rows, documents' points
- * without a row included. Needs no bucket; does nothing when the data
- * source doesn't exist.
+ * without a row included, and every conversation over it. Needs no bucket;
+ * does nothing when the data source doesn't exist.
  */
 export async function removeScratchDataSource(name: string): Promise<void> {
   assertScratch(name);
@@ -67,7 +67,39 @@ export async function removeScratchDataSource(name: string): Promise<void> {
     await deleteChunkPoints({ dataSource, filter: { documentId } });
   }
 
+  await removeConversationsOver(dataSource);
+
   const sql = getDb();
   await sql`DELETE FROM documents WHERE data_source_id = ${dataSource.id}`;
   await sql`DELETE FROM data_sources WHERE id = ${dataSource.id}`;
+}
+
+/**
+ * Conversations hold foreign keys to documents and data sources, so they go
+ * first. One that only has `sources` from the data source is deleted too:
+ * when a scope test fails, that is what the leak leaves behind.
+ */
+async function removeConversationsOver(dataSource: DataSource): Promise<void> {
+  await getDb().begin(async (tx) => {
+    const rows = await tx`
+      SELECT id FROM conversations
+      WHERE ${dataSource.id}::bigint = ANY(data_source_ids)
+        OR id IN (
+          SELECT conversation_id FROM sources
+          WHERE data_source_id = ${dataSource.id}
+        )
+    `;
+    const ids = rows.map((row: { id: unknown }) => Number(row.id));
+    if (ids.length === 0) return;
+
+    const messages = tx`
+      SELECT id FROM messages WHERE conversation_id = ANY(${ids}::bigint[])
+    `;
+    await tx`DELETE FROM message_citations WHERE message_id IN (${messages})`;
+    await tx`DELETE FROM sources WHERE conversation_id = ANY(${ids}::bigint[])`;
+    await tx`DELETE FROM tool_calls WHERE message_id IN (${messages})`;
+    await tx`DELETE FROM message_steps WHERE message_id IN (${messages})`;
+    await tx`DELETE FROM messages WHERE conversation_id = ANY(${ids}::bigint[])`;
+    await tx`DELETE FROM conversations WHERE id = ANY(${ids}::bigint[])`;
+  });
 }
