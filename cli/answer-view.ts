@@ -6,7 +6,7 @@
 // Nothing here is red: errors are part of a normal run (a tool the model
 // called badly, a cancelled answer) and show in yellow.
 import { styleText } from "node:util";
-import { Marked } from "marked";
+import { Marked, type Token } from "marked";
 import { markedTerminal } from "marked-terminal";
 import {
   citationLine,
@@ -43,6 +43,7 @@ export function readingView(): AnswerView {
   const column = readingColumn();
   const markdown = new Marked(
     markedTerminal({ reflowText: true, width: column.width }),
+    { walkTokens: makeListItemsParagraphs },
   );
   const numbers = new Map<string, number>();
   let last: "text" | "line" | null = null;
@@ -55,8 +56,10 @@ export function readingView(): AnswerView {
   const blocks = blockRenderer((block) => {
     if (last === "line") process.stdout.write("\n");
 
+    // marked-terminal leaves whitespace-only lines around nested lists.
     const rendered = markdown
       .parse(numberCitations(block, numbers), { async: false })
+      .replace(/\n(?:[ \t]*\n){2,}/g, "\n\n")
       .trimEnd();
     writeLines(`${rendered}\n`);
     last = "text";
@@ -129,6 +132,27 @@ export function readingView(): AnswerView {
       writeLine(styleText("yellow", text));
     },
   };
+}
+
+/**
+ * Renders a tight list's items like a loose list's. marked-terminal neither
+ * formats the inline Markdown (`**bold**`) of a tight list item nor wraps it
+ * to the column; it does both for paragraphs, which a loose list's items are.
+ * Loose and tight lists look the same in a terminal, without blank lines.
+ */
+function makeListItemsParagraphs(token: Token) {
+  if (token.type !== "list_item" || !token.tokens) return;
+
+  token.tokens = token.tokens.map((child): Token =>
+    child.type === "text" && child.tokens
+      ? {
+          type: "paragraph",
+          raw: child.raw,
+          text: child.text,
+          tokens: child.tokens,
+        }
+      : child,
+  );
 }
 
 /**
