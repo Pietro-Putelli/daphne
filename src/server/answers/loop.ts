@@ -5,6 +5,7 @@ import {
   llmClientFor,
   type LlmClient,
   type LlmMessage,
+  type LlmPart,
   type LlmTurn,
 } from "@/server/llm";
 import {
@@ -216,13 +217,21 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
     run.usage.cachedInputTokens += turn.usage.cachedInputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
 
-    const finished = await finishIfDone(run, turn, isFinalStep);
-    if (finished) {
-      return finished;
+    const decision = interpretTurn(turn, isFinalStep);
+
+    if (decision.kind === "fail") {
+      if (decision.logDetail) {
+        console.error(`Answer ${run.agentMessageId}: ${decision.logDetail}`);
+      }
+      return fail(run, decision.error);
     }
 
-    // The next pass reads them back through loadReplayRows.
-    await runTools(run, turn, step);
+    if (decision.kind === "answer") {
+      return succeed(run, decision.answer);
+    }
+
+    // The next pass reads their results back through loadReplayRows.
+    await runTools(run, decision.calls, step);
   }
 }
 
@@ -269,32 +278,45 @@ async function callModel(
   }
 }
 
-/** The outcome when this turn ends the answer, or null to run its tools. */
-async function finishIfDone(
-  run: AnswerRun,
-  turn: LlmTurn,
-  isFinalStep: boolean,
-): Promise<AnswerOutcome | null> {
+type ToolCallPart = Extract<LlmPart, { type: "tool_call" }>;
+
+type TurnDecision =
+  | { kind: "answer"; answer: string }
+  | { kind: "run_tools"; calls: ToolCallPart[] }
+  // `error` is shown to the user; `logDetail` only goes to the server log.
+  | { kind: "fail"; error: string; logDetail?: string };
+
+/**
+ * What a turn means for the answer. The stop reason comes first: a refused or
+ * cut-off turn fails even if it holds tool calls or text.
+ */
+function interpretTurn(turn: LlmTurn, isFinalStep: boolean): TurnDecision {
   if (turn.stop === "refused") {
-    return fail(run, "The model declined to answer.");
+    return { kind: "fail", error: "The model declined to answer." };
   }
 
   if (turn.stop === "max_tokens") {
-    return fail(run, "The answer was cut off.");
+    return { kind: "fail", error: "The answer was cut off." };
   }
 
   if (turn.stop === "other") {
-    console.error(
-      `Answer ${run.agentMessageId}: the model stopped with "${turn.rawStop}".`,
-    );
-    return fail(run, "The model stopped unexpectedly.");
+    return {
+      kind: "fail",
+      error: "The model stopped unexpectedly.",
+      logDetail: `the model stopped with "${turn.rawStop}".`,
+    };
   }
 
-  const hasToolCalls = turn.parts.some((part) => part.type === "tool_call");
-  if (hasToolCalls) {
+  const calls = turn.parts.flatMap((part) =>
+    part.type === "tool_call" ? [part] : [],
+  );
+  if (calls.length > 0) {
     return isFinalStep
-      ? fail(run, "The model kept calling tools after the last step.")
-      : null;
+      ? {
+          kind: "fail",
+          error: "The model kept calling tools after the last step.",
+        }
+      : { kind: "run_tools", calls };
   }
 
   // Only the last step's text is the answer: text written beside tool calls
@@ -304,70 +326,44 @@ async function finishIfDone(
     .join("")
     .trim();
 
-  if (answer === "") {
-    return fail(run, "The model returned no answer.");
-  }
-
-  await finishAgentMessage({
-    id: run.agentMessageId,
-    status: "succeeded",
-    content: answer,
-    citedRefs: parseCitedRefs(answer),
-  });
-  return {
-    kind: "answered",
-    messageId: run.agentMessageId,
-    answer,
-    citations: await loadCitations(run.agentMessageId),
-    usage: run.usage,
-  };
+  return answer === ""
+    ? { kind: "fail", error: "The model returned no answer." }
+    : { kind: "answer", answer };
 }
 
 /**
- * Runs the turn's tool calls at once and saves each result, so the next
- * step's replay finds every call answered.
+ * Runs a step's tool calls at once and saves each result, so the next step's
+ * replay finds every call answered.
  */
 async function runTools(
   run: AnswerRun,
-  turn: LlmTurn,
+  calls: ToolCallPart[],
   step: number,
 ): Promise<void> {
-  const calls = turn.parts.flatMap((part) =>
-    part.type === "tool_call" ? [part] : [],
-  );
-
-  // The step's searches share its 16 chunks, so parallel searches don't
-  // multiply the text resent on every later request. Rounding up keeps each
-  // search at 1 chunk or more.
-  const searches = calls.filter((call) => call.name === "semantic_search");
-  const searchTopK = Math.ceil(
-    searchChunksPerStep / Math.max(1, searches.length),
-  );
-
-  const refs = allocateRefs(
-    calls.map((call) => refsFor(call.name, searchTopK)),
+  const planned = planToolCalls(
+    calls,
     await allocatedRefCount(run.conversation.id),
   );
+
   const ids = await startToolCalls({
     messageId: run.agentMessageId,
     step,
-    calls: calls.map((call, index) => ({
+    calls: planned.map(({ call, refs }) => ({
       callId: call.id,
       tool: call.name,
       input: call.input,
-      refsAllocated: refs[index].length,
+      refsAllocated: refs.length,
     })),
   });
 
-  // Run all tool calls concurrently and save their results.
   await Promise.all(
-    calls.map(async (call, index) => {
+    planned.map(async ({ call, searchTopK, refs }, index) => {
       run.onEvent?.({ type: "tool", name: call.name, input: call.input });
 
       const result = await runTool(call.name, call.input, {
         dataSources: run.scope,
         searchTopK,
-        refs: refs[index],
+        refs,
       });
       await finishToolCall({
         id: ids[index],
@@ -391,24 +387,57 @@ async function runTools(
   );
 }
 
-/**
- * Each call's refs, in call order, continuing from `offset`: the refs the
- * conversation already handed out. A call whose refs would run past the last
- * one gets none, and its tool says the conversation is out of refs.
- */
-function allocateRefs(counts: number[], offset: number): string[][] {
-  let next = offset;
-  return counts.map((count) => {
-    if (next + count > refCount) return [];
+type PlannedCall = { call: ToolCallPart; searchTopK: number; refs: string[] };
 
-    const refs = Array.from({ length: count }, (_, i) => refAt(next + i));
-    next += count;
-    return refs;
+/**
+ * What each of a step's calls gets, in call order: its share of the step's
+ * search chunks, and its refs, continuing from `allocatedRefs`, the number
+ * the conversation already handed out. A call whose refs would run past the
+ * last one gets none, and its tool says the conversation is out of refs.
+ */
+function planToolCalls(
+  calls: ToolCallPart[],
+  allocatedRefs: number,
+): PlannedCall[] {
+  // Rounding up keeps each search at 1 chunk or more.
+  const searches = calls.filter((call) => call.name === "semantic_search");
+  const searchTopK = Math.ceil(
+    searchChunksPerStep / Math.max(1, searches.length),
+  );
+
+  let nextRef = allocatedRefs;
+  return calls.map((call) => {
+    const count = refsFor(call.name, searchTopK);
+    if (nextRef + count > refCount) return { call, searchTopK, refs: [] };
+
+    const firstRef = nextRef;
+    nextRef += count;
+
+    const refs = Array.from({ length: count }, (_, i) => refAt(firstRef + i));
+    return { call, searchTopK, refs };
   });
+}
+
+async function succeed(run: AnswerRun, answer: string): Promise<AnswerOutcome> {
+  await finishAgentMessage({
+    id: run.agentMessageId,
+    status: "succeeded",
+    content: answer,
+    citedRefs: parseCitedRefs(answer),
+  });
+
+  return {
+    kind: "answered",
+    messageId: run.agentMessageId,
+    answer,
+    citations: await loadCitations(run.agentMessageId),
+    usage: run.usage,
+  };
 }
 
 async function fail(run: AnswerRun, error: string): Promise<AnswerOutcome> {
   await finishAgentMessage({ id: run.agentMessageId, status: "failed", error });
+
   return {
     kind: "failed",
     messageId: run.agentMessageId,
@@ -419,6 +448,7 @@ async function fail(run: AnswerRun, error: string): Promise<AnswerOutcome> {
 
 async function cancel(run: AnswerRun): Promise<AnswerOutcome> {
   await finishAgentMessage({ id: run.agentMessageId, status: "cancelled" });
+
   return { kind: "cancelled", messageId: run.agentMessageId, usage: run.usage };
 }
 
