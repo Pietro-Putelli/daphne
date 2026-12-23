@@ -9,8 +9,8 @@ import { setEnv } from "./env";
  * the stored rows. Use it with `fakeOpenAi`, which sets the API key the
  * client asks for.
  *
- * `script` queues the next turns, one per model call; a call beyond them
- * throws, which fails the answer. `takeRequests` returns what the model was
+ * `script` sets the next turns, one per model call, dropping any left from
+ * before; a call beyond them throws, which fails the answer. `takeRequests` returns what the model was
  * sent since its last call. `restore` puts the real client and
  * `ANSWER_MODEL` back.
  */
@@ -22,7 +22,7 @@ export function fakeModel(): {
   const originalModel = process.env.ANSWER_MODEL;
   setEnv("ANSWER_MODEL", "openai:scripted");
 
-  const queued: LlmTurn[] = [];
+  let queued: LlmTurn[] = [];
   let requests: LlmTurnRequest[] = [];
   const runTurn = spyOn(OpenAiClient.prototype, "runTurn").mockImplementation(
     async (request) => {
@@ -36,7 +36,7 @@ export function fakeModel(): {
 
   return {
     script(...turns) {
-      queued.push(...turns);
+      queued = turns;
     },
     takeRequests() {
       const taken = requests;
