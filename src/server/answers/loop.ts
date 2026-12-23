@@ -89,7 +89,7 @@ export function questionError(question: string): string | null {
  * is down.
  *
  * Aborting `signal` stops the model call in flight; tools already running
- * finish first, then the answer is marked `cancelled`.
+ * finish or time out first, then the answer is marked `cancelled`.
  */
 export async function answerQuestion({
   conversation,

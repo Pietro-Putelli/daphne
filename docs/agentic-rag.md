@@ -15,9 +15,9 @@ sources are fixed when it starts, and every tool reads only those:
 arguments can narrow the scope, never widen it, and `parseId` is the only
 place model input becomes a data source. Invalid input, an id outside the
 scope or a failure comes back as an errored result with a short reason the
-model can act on; details go only to the log. `read_document`,
-`find_documents` and `list_folder` return at most 8,000 characters, footer
-included.
+model can act on; details go only to the log. A call still running after 60
+seconds fails the same way. `read_document`, `find_documents` and
+`list_folder` return at most 8,000 characters, footer included.
 
 ### `semantic_search`
 
