@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -139,6 +140,12 @@ describe("the step limit", () => {
       ...Array.from({ length: 32 }, () => "auto" as const),
       "none",
     ]);
+    // Only the last call ends in a note asking for the answer.
+    expect(requests.map(({ messages }) => messages.at(-1)?.role)).toEqual([
+      "user",
+      ...Array.from({ length: 31 }, () => "tool_results" as const),
+      "system_note",
+    ]);
     expect(outcome).toMatchObject({
       kind: "answered",
       answer: "What I found so far.",
@@ -202,7 +209,16 @@ test("a tool that breaks gives the model a short error, and the answer goes on",
 });
 
 describe("a turn that didn't end normally fails the answer", () => {
-  test.each(["refused", "max_tokens"] as const)(
+  // An unexpected stop is also logged.
+  let logged: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    logged = spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    logged.mockRestore();
+  });
+
+  test.each(["refused", "max_tokens", "other"] as const)(
     "%s: its partial text isn't saved as the answer",
     async (stop) => {
       const { outcome } = await ask([

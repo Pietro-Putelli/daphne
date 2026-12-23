@@ -4,6 +4,12 @@ import { OpenAiClient } from "@/server/llm/providers/openai";
 import { setEnv } from "./env";
 
 /**
+ * One turn of the script: fixed, or built from what the model was just sent,
+ * such as an answer citing a ref it was shown.
+ */
+export type ScriptedTurn = LlmTurn | ((request: LlmTurnRequest) => LlmTurn);
+
+/**
  * Replaces the model that answers questions with a script, so a test decides
  * each turn. Everything around the model stays real: the loop, the tools and
  * the stored rows. Use it with `fakeOpenAi`, which sets the API key the
@@ -15,14 +21,14 @@ import { setEnv } from "./env";
  * `ANSWER_MODEL` back.
  */
 export function fakeModel(): {
-  script(...turns: LlmTurn[]): void;
+  script(...turns: ScriptedTurn[]): void;
   takeRequests(): LlmTurnRequest[];
   restore(): void;
 } {
   const originalModel = process.env.ANSWER_MODEL;
   setEnv("ANSWER_MODEL", "openai:scripted");
 
-  let queued: LlmTurn[] = [];
+  let queued: ScriptedTurn[] = [];
   let requests: LlmTurnRequest[] = [];
   const runTurn = spyOn(OpenAiClient.prototype, "runTurn").mockImplementation(
     async (request) => {
@@ -30,7 +36,7 @@ export function fakeModel(): {
 
       const turn = queued.shift();
       if (!turn) throw new Error("The model was called beyond its script.");
-      return turn;
+      return typeof turn === "function" ? turn(request) : turn;
     },
   );
 

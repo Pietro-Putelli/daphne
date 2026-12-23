@@ -192,6 +192,31 @@ describe("data sources", () => {
   });
 });
 
+test("the searches of one step share 16 chunks, rounded up", async () => {
+  const ops = await scratchDataSource("ops");
+  // One chunk each, and more of them than any search may return.
+  for (let i = 1; i <= 20; i++) {
+    await write(ops, [`drill-${i}.md`, { paragraphs: [`Drill number ${i}.`] }]);
+  }
+  const conversation = await createConversation([ops.id]);
+  const search = { name: "semantic_search", input: { query: "Which drill?" } };
+  const chunksIn = (result: LlmToolResult) =>
+    result.output.split("<document ").length - 1;
+
+  const alone = await toolResults(conversation, search);
+  expect(alone.map(chunksIn)).toEqual([16]);
+
+  // The other tools take no share: 16 / 3, not 16 / 4.
+  const [, ...together] = await toolResults(
+    conversation,
+    { name: "list_folder", input: {} },
+    search,
+    search,
+    search,
+  );
+  expect(together.map(chunksIn)).toEqual([6, 6, 6]);
+});
+
 describe("read_document", () => {
   // About 24,000 characters, so three or more slices of at most 8,000.
   const lines = Array.from(
