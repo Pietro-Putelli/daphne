@@ -1,6 +1,6 @@
 ---
 name: code-organization
-description: Decides where new code goes in Daphne and how modules may depend on each other. Use before adding a file, function, module, route, or dependency; when asked where something belongs, whether to split or merge code, or whether to add a layer, interface, or package; and when reviewing a change for structure.
+description: Decides where new code goes in Daphne and how modules may depend on each other. Use before adding a file, function, module, route, or dependency; when asked where something belongs, whether to split or merge code, or whether to add a layer, interface, or package; when adding a timeout, tracing, rate limit, or other behavior around tool or model calls; and when reviewing a change for structure.
 ---
 
 # Code organization
@@ -48,6 +48,18 @@ export async function answerQuestion(
 }
 ```
 
+## Middleware
+
+Middleware takes a function or object and returns the same type with one behavior added, so callers don't change. The example is `withTimeout` in `src/server/answers/tools/index.ts`: from `AnswerTool` to `AnswerTool`, applied to every tool in the `answerTools` list.
+
+- **Use it** for a side concern that applies to every tool or every model call: a timeout, tracing, a rate limit, an audit log. Test: without it, the loop would still answer correctly.
+- **Where:** wrap tools in the `answerTools` list. Wrap model calls around the `LlmClient` that `llmClientFor` returns.
+- **Don't use it** for these:
+  - Access checks. They stay in the tools and their SQL, where no one can forget the wrapper.
+  - Rules about the whole answer, such as a step or cost limit. They belong in `runSteps`.
+  - Changes to messages or tool results on their way to the model. The stored rows must be exactly what the model saw (`docs/agentic-rag.md`).
+- **Keep it plain.** Compose functions directly, as in `withTracing(withTimeout(tool, toolTimeoutMs))`. Don't build a `middleware: []` framework. Add each one only for a present need.
+
 ## Splitting the code
 
 ### Into modules
@@ -65,7 +77,7 @@ export async function answerQuestion(
 ### When to split or merge
 
 - **Split** when different people or kinds of change hit different parts of a file, or when you keep editing one part without the other. For example, the GitHub API client and the chunking rules change for different reasons.
-- **Don't split** by line count. Don't split if the new files would always be edited together. Don't add a one-caller wrapper.
+- **Don't split** by line count. Don't split if the new files would always be edited together. Don't add a one-caller wrapper that only forwards; [middleware](#middleware) adds a behavior, so it isn't one.
 - **Merge** two modules, or move code, when most changes touch both.
 - **Run the deletion test** before adding a module or a file: if deleting it makes complexity vanish instead of spreading to its callers, it was a pass-through. See [codebase-design](../codebase-design/SKILL.md).
 
