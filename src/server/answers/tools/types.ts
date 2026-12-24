@@ -4,6 +4,7 @@ import type {
   DocumentRevisionId,
 } from "@/server/documents";
 import type { LlmTool } from "@/server/llm";
+import type { ConversationId, MessageId } from "../conversations";
 
 /** What a tool may read and how much, for one call. */
 export type ToolContext = {
@@ -12,11 +13,16 @@ export type ToolContext = {
    * filters from the model can narrow this, never widen it.
    */
   dataSources: DataSource[];
+  /** Whose refs `open_ref` finds; null outside a conversation. */
+  conversationId: ConversationId | null;
+  /** The answer being written; null when none is, as in `bun run tool`. */
+  messageId: MessageId | null;
   /** Chunks this `semantic_search` call may return. */
   searchTopK: number;
   /**
-   * The citation refs this call was given, in order: one per document block
-   * it may return. Its output shows them, so they are fixed before it runs.
+   * The new citation refs this call was given, in order: one per document
+   * block it may return. Its output shows them, so they are fixed before it
+   * runs. `open_ref` gets none: its block keeps the ref it already has.
    */
   refs: string[];
 };
@@ -39,7 +45,10 @@ export type ToolSource = {
 export type ToolResult = {
   ok: boolean;
   output: string;
-  /** One per ref the output shows; absent when it shows none. */
+  /**
+   * One per new ref the output shows; absent when it shows none. A reopened
+   * ref isn't new: its source was saved when it was first shown.
+   */
   sources?: ToolSource[];
 };
 

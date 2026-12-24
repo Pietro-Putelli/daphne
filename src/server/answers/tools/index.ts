@@ -1,5 +1,6 @@
 import { findDocumentsTool } from "./find-documents";
 import { listFolderTool } from "./list-folder";
+import { openRefTool } from "./open-ref";
 import { readDocumentTool } from "./read-document";
 import { semanticSearchTool } from "./semantic-search";
 import type { AnswerTool, ToolContext, ToolResult } from "./types";
@@ -20,6 +21,7 @@ const toolTimeoutMs = 60_000;
 export const answerTools: AnswerTool[] = [
   findDocumentsTool,
   listFolderTool,
+  openRefTool,
   readDocumentTool,
   semanticSearchTool,
 ]

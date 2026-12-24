@@ -263,6 +263,9 @@ function describeToolCall(
       ),
     };
   }
+  if (name === "open_ref") {
+    return { verb: "reopen", detail: parts(text("ref")) };
+  }
   return {
     verb: name,
     detail: input === undefined ? "" : JSON.stringify(input),

@@ -363,6 +363,8 @@ async function runTools(
 
       const result = await runTool(call.name, call.input, {
         dataSources: run.scope,
+        conversationId: run.conversation.id,
+        messageId: run.agentMessageId,
         searchTopK,
         refs,
       });

@@ -34,7 +34,7 @@ export function refAt(index: number): string {
  * Refs a tool call gets before it runs: one per document block it may
  * return. A search returns at most `searchTopK` blocks (each holds at least
  * one chunk); a read returns one. Titles and listings get none: a title is
- * not evidence.
+ * not evidence. `open_ref` gets none: its block keeps the ref it has.
  */
 export function refsFor(tool: string, searchTopK: number): number {
   if (tool === "semantic_search") return searchTopK;

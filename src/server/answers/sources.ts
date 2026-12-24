@@ -1,6 +1,14 @@
-import { getDb, parseInteger, parseText } from "@/server/db";
 import {
+  getDb,
+  parseDate,
+  parseInteger,
+  parseText,
+  parseTextArray,
+} from "@/server/db";
+import {
+  parseDataSourceId,
   parseDocumentRevisionId,
+  type DataSourceId,
   type DocumentRevisionId,
 } from "@/server/documents";
 import {
@@ -68,10 +76,70 @@ export async function resolveCitations(
       JOIN messages ON messages.id = tool_calls.message_id
       WHERE sources.conversation_id = ${conversationId}
         AND sources.ref = cited.ref
-        AND (messages.id = ${messageId} OR messages.status = 'succeeded')
+        AND ${modelCouldSee(messageId)}
     )
     FROM unnest(${refs}::text[]) WITH ORDINALITY AS cited(ref, position)
   `;
+}
+
+/**
+ * Keeps the sources the model could have seen while writing the answer
+ * `messageId`: that answer's own, and those of succeeded answers, the ones
+ * replay sends back. For a query that joins each source to the `messages` row
+ * of its tool call. Null: no answer is being written.
+ */
+function modelCouldSee(messageId: MessageId | null) {
+  return getDb()`
+    (messages.id = ${messageId}::bigint OR messages.status = 'succeeded')
+  `;
+}
+
+/** A passage as the model first saw it, with what its opening tag shows. */
+export type StoredSource = {
+  dataSourceId: DataSourceId;
+  documentId: string;
+  title: string;
+  /** Exactly the text between the block's `<document …>` and `</document>`. */
+  text: string;
+  /** From the revision the text was read from, not the latest one. */
+  sourceUpdatedAt: Date;
+  tags: string[];
+};
+
+/**
+ * What `ref` points to, for the answer `messageId`, or null when the model
+ * can't have seen it: the same rule that links a citation to its source.
+ */
+export async function findSource({
+  conversationId,
+  messageId,
+  ref,
+}: {
+  conversationId: ConversationId;
+  messageId: MessageId | null;
+  ref: string;
+}): Promise<StoredSource | null> {
+  const [row] = await getDb()`
+    SELECT sources.data_source_id, sources.document_id, sources.title,
+      sources.text, documents.source_updated_at, documents.tags
+    FROM sources
+    JOIN documents ON documents.id = sources.revision_id
+    JOIN tool_calls ON tool_calls.id = sources.tool_call_id
+    JOIN messages ON messages.id = tool_calls.message_id
+    WHERE sources.conversation_id = ${conversationId}
+      AND sources.ref = ${ref}
+      AND ${modelCouldSee(messageId)}
+  `;
+  if (!row) return null;
+
+  return {
+    dataSourceId: parseDataSourceId(row.data_source_id),
+    documentId: parseText(row.document_id),
+    title: parseText(row.title),
+    text: parseText(row.text),
+    sourceUpdatedAt: parseDate(row.source_updated_at),
+    tags: parseTextArray(row.tags),
+  };
 }
 
 /** The refs an answer cites, in the order it first cites them. */
