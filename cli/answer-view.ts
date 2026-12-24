@@ -145,6 +145,7 @@ const contextChanges: Record<ContextEvent["change"], string> = {
   cleared: "cleared old results",
   summarizing: "summarizing the oldest questions…",
   summarized: "summarized the oldest questions",
+  shrunk: "too long: removed older text",
 };
 
 /** `cleared old results (13,100 → 3,600 tokens)`, for a `context` event. */

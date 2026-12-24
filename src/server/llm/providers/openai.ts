@@ -273,11 +273,14 @@ function toLlmError(error: unknown): unknown {
 // A response can also fail after the stream started; the error is then in
 // the response, not an HTTP status.
 function failedResponseError(response: Response): LlmError {
-  const code = response.error?.code;
+  // The SDK's list of codes leaves out "context_length_exceeded".
+  const code: string | undefined = response.error?.code;
   const message = response.error?.message ?? "The response failed.";
 
   if (code === "rate_limit_exceeded")
     return new LlmError("rate_limited", message);
   if (code === "server_error") return new LlmError("unavailable", message);
+  if (code === "context_length_exceeded")
+    return new LlmError("context_too_long", message);
   return new LlmError("other", message);
 }

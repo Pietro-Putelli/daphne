@@ -248,8 +248,8 @@ function toLlmError(error: unknown): unknown {
 // The API has no error type for a prompt over the context window: it answers
 // 400 invalid_request_error with "prompt is too long: N tokens > M maximum".
 // Matching the text is the only way to tell it from other bad requests; if the
-// wording changes, these become "invalid_request" and the answer still fails
-// cleanly, only with a less helpful message. A 413 is a request over the
+// wording changes, these become "invalid_request" and the answer fails instead
+// of being retried with a shorter request. A 413 is a request over the
 // size limit, which a conversation reaches only by being far too long.
 function isContextTooLong(error: APIError): boolean {
   if (error.status === 413) return true;

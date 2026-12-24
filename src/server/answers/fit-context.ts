@@ -14,7 +14,7 @@ import {
 } from "./context-edits";
 import type { ConversationId, MessageId } from "./conversations";
 import { loadReplayRows, type ReplayExchange } from "./steps";
-import { writeSummary } from "./summary";
+import { listQuestions, writeSummary } from "./summary";
 
 /** Room is made in the conversation's requests. Sizes are estimates. */
 export type ContextEvent =
@@ -22,13 +22,13 @@ export type ContextEvent =
   | { type: "context"; change: "summarizing" }
   | {
       type: "context";
-      change: "cleared" | "summarized";
+      change: "cleared" | "summarized" | "shrunk";
       tokensBefore: number;
       tokensAfter: number;
     };
 
 /** The next model call, and what it takes to make room for it. */
-type NextCall = {
+export type NextCall = {
   conversationId: ConversationId;
   messageId: MessageId;
   step: number;
@@ -106,6 +106,75 @@ export async function fitContext(call: NextCall): Promise<FittedContext> {
   return isNewQuestion
     ? summarizeOldestQuestions(call, loaded)
     : { ...loaded, mustAnswer: true };
+}
+
+/**
+ * Makes all the room it can without a model call, for a request the provider
+ * rejected as too long. The estimate was wrong then, and so are the limits it
+ * was held to. So every earlier question goes, with a plain list of them in
+ * their place, and this answer keeps only its newest step's results.
+ *
+ * The changes are saved, so the next `fitContext` returns the smaller request.
+ * False when there was nothing left to remove.
+ */
+export async function shrinkContext({
+  conversationId,
+  messageId,
+  step,
+  client,
+  onEvent,
+}: NextCall): Promise<boolean> {
+  const { provider } = client;
+
+  const edits = await loadContextEdits(conversationId);
+  const exchanges = await loadReplayRows(conversationId, {
+    currentAgentMessageId: messageId,
+    afterMessageId: edits.summary?.throughMessageId,
+  });
+  const earlier = exchanges.filter((exchange) => exchange.answer !== null);
+  const running = exchanges.filter((exchange) => exchange.answer === null);
+
+  const newestEarlier = earlier.at(-1);
+  const throughToolCallId = clearPoint(running, {
+    edits,
+    provider,
+    keepTokens: 0,
+  });
+  if (newestEarlier === undefined && throughToolCallId === null) {
+    return false;
+  }
+
+  if (newestEarlier !== undefined) {
+    await saveSummary({
+      conversationId,
+      messageId,
+      step,
+      throughMessageId: newestEarlier.messageId,
+      text: listQuestions(edits.summary?.text ?? null, earlier),
+    });
+  }
+
+  const newEdits: ContextEdits = {
+    ...(await loadContextEdits(conversationId)),
+    clearedThrough: throughToolCallId ?? edits.clearedThrough,
+    lastEdit: { messageId, step },
+  };
+  const tokensBefore = estimateRequest(exchanges, { edits, provider });
+  const tokensAfter = estimateRequest(running, { edits: newEdits, provider });
+
+  if (throughToolCallId !== null) {
+    await saveClear({
+      conversationId,
+      messageId,
+      step,
+      throughToolCallId,
+      tokensBefore,
+      tokensAfter,
+    });
+  }
+  onEvent?.({ type: "context", change: "shrunk", tokensBefore, tokensAfter });
+
+  return true;
 }
 
 /**

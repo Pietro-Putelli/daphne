@@ -5,7 +5,6 @@ import {
   llmClientFor,
   textOf,
   type LlmClient,
-  type LlmMessage,
   type LlmPart,
   type LlmTurn,
 } from "@/server/llm";
@@ -18,7 +17,12 @@ import {
 } from "./conversations";
 import { parseCitedRefs, refAt, refCount, refsFor } from "./citations";
 import { contextLimits, type ContextLimits } from "./context";
-import { fitContext, type ContextEvent } from "./fit-context";
+import {
+  fitContext,
+  shrinkContext,
+  type ContextEvent,
+  type NextCall,
+} from "./fit-context";
 import { answerSystemPrompt } from "./prompt";
 import { renderMessages } from "./replay";
 import { finishToolCall, saveStep, startToolCalls } from "./steps";
@@ -168,6 +172,10 @@ type AnswerRun = {
  * budget and nothing more can be cleared. That forced last step still sends
  * the tools, so the prompt stays the same and cached, but with tool choice
  * "none" and a note asking for the answer.
+ *
+ * A request can still be too long for the provider, since its size is only
+ * estimated. Then the context is shrunk as far as it goes and the step runs
+ * once more.
  */
 async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
   for (let step = 0; ; step++) {
@@ -175,16 +183,7 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       return cancel(run);
     }
 
-    // Every request is rebuilt from Postgres, including this answer's earlier
-    // steps and tool results, never from memory: the current question and
-    // last week's are rendered by the same code from the same rows, and the
-    // model never sees a result that wasn't saved.
-    const {
-      exchanges,
-      edits,
-      estimatedTokens,
-      mustAnswer: isFinalStep,
-    } = await fitContext({
+    const nextCall: NextCall = {
       conversationId: run.conversation.id,
       messageId: run.agentMessageId,
       step,
@@ -192,24 +191,25 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       limits: run.limits,
       signal: run.signal,
       onEvent: run.onEvent,
-    });
+    };
 
-    const messages = renderMessages(exchanges, {
-      dataSourceNames: run.scope.map((dataSource) => dataSource.name),
-      forcedFinalNext: isFinalStep,
-      edits,
-    });
+    let called = await callModel(run, nextCall);
+    if (called.kind === "too_long" && (await shrinkContext(nextCall))) {
+      called = await callModel(run, nextCall);
+    }
 
-    const called = await callModel(run, {
-      messages,
-      toolChoice: isFinalStep ? "none" : "auto",
-    });
+    if (called.kind === "too_long") {
+      return fail(
+        run,
+        "This question needs more text than the model can read at once. Ask something narrower.",
+      );
+    }
 
-    if ("outcome" in called) {
+    if (called.kind === "ended") {
       return called.outcome;
     }
 
-    const { turn } = called;
+    const { turn, estimatedTokens, isFinalStep } = called;
 
     await saveStep({
       messageId: run.agentMessageId,
@@ -248,30 +248,57 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
   }
 }
 
-/** One model call. A provider failure or an abort ends the answer. */
+type ModelCall =
+  | {
+      kind: "called";
+      turn: LlmTurn;
+      estimatedTokens: number;
+      isFinalStep: boolean;
+    }
+  // The provider rejected the request for its size.
+  | { kind: "too_long" }
+  | { kind: "ended"; outcome: AnswerOutcome };
+
+/**
+ * One model call, with whatever `fitContext` says its request holds. An abort
+ * or any provider failure but a request that is too long ends the answer.
+ *
+ * Every request is rebuilt from Postgres, including this answer's earlier
+ * steps and tool results, never from memory: the current question and last
+ * week's are rendered by the same code from the same rows, and the model never
+ * sees a result that wasn't saved.
+ */
 async function callModel(
   run: AnswerRun,
-  {
-    messages,
-    toolChoice,
-  }: { messages: LlmMessage[]; toolChoice: "auto" | "none" },
-): Promise<{ turn: LlmTurn } | { outcome: AnswerOutcome }> {
+  nextCall: NextCall,
+): Promise<ModelCall> {
+  const {
+    exchanges,
+    edits,
+    estimatedTokens,
+    mustAnswer: isFinalStep,
+  } = await fitContext(nextCall);
+
+  const messages = renderMessages(exchanges, {
+    dataSourceNames: run.scope.map((dataSource) => dataSource.name),
+    forcedFinalNext: isFinalStep,
+    edits,
+  });
+
   try {
     const turn = await run.client.runTurn({
       system: answerSystemPrompt,
       tools: answerTools.map((tool) => tool.definition),
       messages,
-      toolChoice,
+      toolChoice: isFinalStep ? "none" : "auto",
       signal: run.signal,
       onTextDelta: (delta) => run.onEvent?.({ type: "text", delta }),
     });
-    return { turn };
+    return { kind: "called", turn, estimatedTokens, isFinalStep };
   } catch (error) {
     // An abort surfaces as the SDK's own error, not as an LlmError.
     if (run.signal?.aborted) {
-      return {
-        outcome: await cancel(run),
-      };
+      return { kind: "ended", outcome: await cancel(run) };
     }
 
     if (!(error instanceof LlmError)) {
@@ -283,11 +310,12 @@ async function callModel(
       error,
     );
 
-    const message =
-      error.kind === "context_too_long"
-        ? "This conversation is too long; start a new one."
-        : "The model request failed.";
-    return { outcome: await fail(run, message) };
+    return error.kind === "context_too_long"
+      ? { kind: "too_long" }
+      : {
+          kind: "ended",
+          outcome: await fail(run, "The model request failed."),
+        };
   }
 }
 

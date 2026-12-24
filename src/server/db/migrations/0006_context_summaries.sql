@@ -12,7 +12,7 @@ CREATE TABLE context_summaries (
   -- What: the last answer it stands in for. Requests start after it. An
   -- earlier summary is merged into it.
   through_message_id bigint NOT NULL REFERENCES messages (id),
-  -- As the model wrote it.
+  -- What the model wrote, or a plain list of the questions.
   text               text NOT NULL,
   created_at         timestamptz NOT NULL DEFAULT now()
 );

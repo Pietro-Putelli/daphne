@@ -1,7 +1,8 @@
 import { LlmError, textOf, type LlmClient } from "@/server/llm";
 import type { ReplayExchange } from "./steps";
 
-// The model call that turns a conversation's oldest questions into a summary.
+// What stands in for a conversation's oldest questions: a summary written by
+// the model or, when there is no room even for that, a plain list of them.
 
 /**
  * Unlike the answer's prompt, it is never part of a replayed request, so
@@ -85,4 +86,36 @@ ${answer ?? ""}
     blocks.unshift(`<earlier_summary>\n${earlierSummary}\n</earlier_summary>`);
   }
   return blocks.join("\n\n");
+}
+
+/** The newest questions a list names, and how much of each it shows. */
+const maxListedQuestions = 50;
+const maxListedCharacters = 200;
+
+/** How much of an earlier summary a list keeps: about 1,500 words. */
+const maxEarlierCharacters = 10_000;
+
+/**
+ * Stands in for `exchanges`, and for `earlierSummary`, without a model call.
+ * It keeps what was asked but not what was answered.
+ *
+ * Its size is bounded however often it happens in a conversation. A long
+ * earlier summary loses its end, since it starts with what the user is doing.
+ */
+export function listQuestions(
+  earlierSummary: string | null,
+  exchanges: ReplayExchange[],
+): string {
+  const lines = exchanges.slice(-maxListedQuestions).map(({ question }) => {
+    const characters = Array.from(question.replace(/\s+/g, " ").trim());
+    return `- ${characters.slice(0, maxListedCharacters).join("")}`;
+  });
+
+  const list = [
+    "These questions were removed without a summary. Search again if you need their answers:",
+    ...lines,
+  ].join("\n");
+  return earlierSummary === null
+    ? list
+    : `${earlierSummary.slice(0, maxEarlierCharacters)}\n\n${list}`;
 }

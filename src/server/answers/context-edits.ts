@@ -44,7 +44,7 @@ export type ContextSummary = {
   step: number;
   /** What: the last answer it replaces, always older than `messageId`. */
   throughMessageId: MessageId;
-  /** As the model wrote it. */
+  /** What the model wrote, or a plain list of the questions. */
   text: string;
 };
 
