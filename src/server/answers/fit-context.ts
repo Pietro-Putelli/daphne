@@ -16,13 +16,16 @@ import type { ConversationId, MessageId } from "./conversations";
 import { loadReplayRows, type ReplayExchange } from "./steps";
 import { writeSummary } from "./summary";
 
-/** Room was made in the conversation's requests. Sizes are estimates. */
-export type ContextEvent = {
-  type: "context";
-  change: "cleared" | "summarized";
-  tokensBefore: number;
-  tokensAfter: number;
-};
+/** Room is made in the conversation's requests. Sizes are estimates. */
+export type ContextEvent =
+  // Writing a summary can take half a minute, so its start is an event too.
+  | { type: "context"; change: "summarizing" }
+  | {
+      type: "context";
+      change: "cleared" | "summarized";
+      tokensBefore: number;
+      tokensAfter: number;
+    };
 
 /** The next model call, and what it takes to make room for it. */
 type NextCall = {
@@ -181,6 +184,7 @@ async function summarizeOldestQuestions(
     exchange.answer !== null && exchange.messageId <= throughMessageId;
   const kept = context.exchanges.filter((exchange) => !isReplaced(exchange));
 
+  onEvent?.({ type: "context", change: "summarizing" });
   const text = await tryWriteSummary(call, {
     earlierSummary: context.edits.summary?.text ?? null,
     exchanges: context.exchanges.filter(isReplaced),
