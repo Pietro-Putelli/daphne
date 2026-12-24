@@ -76,6 +76,19 @@ export const KNOBS = {
   keptResultsBudgetShare: 0.2,
 
   /**
+   * The least share of the budget that clearing within an answer must free.
+   * Such a clear costs the thinking the model is using, so it must leave room
+   * for more than one step: 15% of 128K is 19,200 tokens, over two steps of
+   * searches. When it can't, the model answers with what it has. A starting
+   * guess.
+   *
+   * Example: an answer reaches 130K. With 60K of tool results, a clear keeps
+   * the newest 25K and frees 35K: over 19K, so it clears. With 35K of results
+   * it would free only 10K, so it doesn't.
+   */
+  minClearBudgetShare: 0.15,
+
+  /**
    * How much text one token holds, to estimate a request's size without asking
    * the provider. Each provider cuts text into tokens its own way.
    *
@@ -98,10 +111,11 @@ export const KNOBS = {
   // Research
 
   /**
-   * Tool steps before an answer is forced. High on purpose, to see how many
-   * questions need: so far 3 is typical and 7 the most. Later: the 95th
-   * percentile plus headroom. The system prompt states it, so changing it
-   * makes old conversations lose their cache.
+   * Tool steps before an answer is forced, unless the context budget forces it
+   * sooner. High on purpose, to see how many questions need: so far 3 is
+   * typical and 7 the most. Later: the 95th percentile plus headroom. The
+   * system prompt states it, so changing it makes old conversations lose their
+   * cache.
    */
   maxToolSteps: 32,
 

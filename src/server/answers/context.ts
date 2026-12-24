@@ -23,6 +23,8 @@ export type ContextLimits = {
   clearAbove: number;
   /** Tool results a clear keeps in full. */
   keptResults: number;
+  /** The least a clear within an answer must free. */
+  minClear: number;
 };
 
 export function contextLimits(model: SupportedModel): ContextLimits {
@@ -32,6 +34,7 @@ export function contextLimits(model: SupportedModel): ContextLimits {
     budget,
     clearAbove: Math.floor(budget * KNOBS.clearAboveBudgetShare),
     keptResults: Math.floor(budget * KNOBS.keptResultsBudgetShare),
+    minClear: Math.floor(budget * KNOBS.minClearBudgetShare),
   };
 }
 

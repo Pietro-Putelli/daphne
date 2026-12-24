@@ -158,14 +158,14 @@ type AnswerRun = {
 };
 
 /**
- * Steps 0 to `KNOBS.maxToolSteps` - 1 may call tools. The step after them is
- * the forced last one: tools are still sent, so the prompt stays the same and
- * cached, but with tool choice "none" and a note asking for the answer.
+ * Each step may call tools, until `fitContext` says the model must answer:
+ * after `KNOBS.maxToolSteps` steps, or when the request is over the context
+ * budget and nothing more can be cleared. That forced last step still sends
+ * the tools, so the prompt stays the same and cached, but with tool choice
+ * "none" and a note asking for the answer.
  */
 async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
   for (let step = 0; ; step++) {
-    const isFinalStep = step === KNOBS.maxToolSteps;
-
     if (run.signal?.aborted) {
       return cancel(run);
     }
@@ -174,7 +174,12 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
     // steps and tool results, never from memory: the current question and
     // last week's are rendered by the same code from the same rows, and the
     // model never sees a result that wasn't saved.
-    const { exchanges, edits, estimatedTokens } = await fitContext({
+    const {
+      exchanges,
+      edits,
+      estimatedTokens,
+      mustAnswer: isFinalStep,
+    } = await fitContext({
       conversationId: run.conversation.id,
       messageId: run.agentMessageId,
       step,

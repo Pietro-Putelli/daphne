@@ -1,3 +1,4 @@
+import { KNOBS } from "@/server/knobs";
 import type { LlmProvider } from "@/server/llm";
 import { clearPoint, estimateRequest, type ContextLimits } from "./context";
 import {
@@ -21,6 +22,8 @@ export type FittedContext = {
   exchanges: ReplayExchange[];
   edits: ContextEdits;
   estimatedTokens: number;
+  /** The model must answer now, without calling more tools. */
+  mustAnswer: boolean;
 };
 
 /**
@@ -32,8 +35,10 @@ export type FittedContext = {
  * The returned `exchanges` still hold the full text. `edits` says which
  * results are cleared, and `renderMessages` replaces those with short notes.
  *
- * It never clears in the middle of an answer: clearing makes the model lose
- * its earlier thinking, which it needs to finish that answer.
+ * In the middle of an answer it clears only once the request is over the whole
+ * budget, because clearing makes the model lose its earlier thinking, which it
+ * needs to finish that answer. If clearing wouldn't make enough room, it clears
+ * nothing and sets `mustAnswer`: the model answers from the results it has.
  */
 export async function fitContext({
   conversationId,
@@ -55,11 +60,25 @@ export async function fitContext({
     loadContextEdits(conversationId),
   ]);
   const tokensBefore = estimateRequest(exchanges, { edits, provider });
-  const unchanged = { exchanges, edits, estimatedTokens: tokensBefore };
+  const unchanged = {
+    exchanges,
+    edits,
+    estimatedTokens: tokensBefore,
+    mustAnswer: false,
+  };
 
-  if (step > 0 || tokensBefore <= limits.clearAbove) {
+  // Nothing is cleared on the last step: the model could no longer reopen it.
+  if (step === KNOBS.maxToolSteps) {
+    return { ...unchanged, mustAnswer: true };
+  }
+
+  const isNewQuestion = step === 0;
+  if (tokensBefore <= (isNewQuestion ? limits.clearAbove : limits.budget)) {
     return unchanged;
   }
+
+  // A new question always gets to search, even over the budget.
+  const withoutRoom = { ...unchanged, mustAnswer: !isNewQuestion };
 
   const throughToolCallId = clearPoint(exchanges, {
     edits,
@@ -68,7 +87,7 @@ export async function fitContext({
   });
 
   if (throughToolCallId === null) {
-    return unchanged;
+    return withoutRoom;
   }
 
   const newEdits: ContextEdits = {
@@ -76,6 +95,13 @@ export async function fitContext({
     lastEdit: { messageId, step },
   };
   const tokensAfter = estimateRequest(exchanges, { edits: newEdits, provider });
+
+  const makesRoom =
+    tokensAfter <= limits.budget &&
+    tokensBefore - tokensAfter >= limits.minClear;
+  if (!isNewQuestion && !makesRoom) {
+    return withoutRoom;
+  }
 
   await saveClear({
     conversationId,
@@ -87,5 +113,10 @@ export async function fitContext({
   });
   onEvent?.({ type: "context", change: "cleared", tokensBefore, tokensAfter });
 
-  return { exchanges, edits: newEdits, estimatedTokens: tokensAfter };
+  return {
+    exchanges,
+    edits: newEdits,
+    estimatedTokens: tokensAfter,
+    mustAnswer: false,
+  };
 }
