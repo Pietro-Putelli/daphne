@@ -7,13 +7,13 @@ import {
   type ContextLimits,
 } from "./context";
 import {
-  loadContextEdits,
-  saveClear,
-  saveSummary,
-  type ContextEdits,
+  loadContext,
+  saveContextEdit,
+  type ContextEdit,
+  type ConversationContext,
 } from "./context-edits";
 import type { ConversationId, MessageId } from "./conversations";
-import { loadReplayRows, type ReplayExchange } from "./steps";
+import type { ReplayExchange } from "./steps";
 import { listQuestions, writeSummary } from "./summary";
 
 /** Room is made in the conversation's requests. Sizes are estimates. */
@@ -40,9 +40,7 @@ export type NextCall = {
 };
 
 /** What the next request holds: `renderMessages` turns it into messages. */
-export type FittedContext = {
-  exchanges: ReplayExchange[];
-  edits: ContextEdits;
+export type FittedContext = ConversationContext & {
   estimatedTokens: number;
   /** The model must answer now, without calling more tools. */
   mustAnswer: boolean;
@@ -59,7 +57,7 @@ export type FittedContext = {
  *
  * A clear or a summary is saved, so later requests apply it too.
  *
- * The returned `exchanges` still hold the full text of what was cleared. `edits`
+ * The returned `exchanges` still hold the full text of what was cleared. `edit`
  * says which results that is, and `renderMessages` replaces those with short
  * notes. The summarized exchanges are not in `exchanges`.
  *
@@ -71,18 +69,10 @@ export type FittedContext = {
 export async function fitContext(call: NextCall): Promise<FittedContext> {
   const { conversationId, messageId, step, client, limits } = call;
 
-  const edits = await loadContextEdits(conversationId);
-  const exchanges = await loadReplayRows(conversationId, {
-    currentAgentMessageId: messageId,
-    afterMessageId: edits.summary?.throughMessageId,
-  });
+  const context = await loadContext(conversationId, messageId);
   const loaded: FittedContext = {
-    exchanges,
-    edits,
-    estimatedTokens: estimateRequest(exchanges, {
-      edits,
-      provider: client.provider,
-    }),
+    ...context,
+    estimatedTokens: estimateRequest(context, client.provider),
     mustAnswer: false,
   };
 
@@ -114,67 +104,71 @@ export async function fitContext(call: NextCall): Promise<FittedContext> {
  * was held to. So every earlier question goes, with a plain list of them in
  * their place, and this answer keeps only its newest step's results.
  *
- * The changes are saved, so the next `fitContext` returns the smaller request.
+ * The change is saved, so the next `fitContext` returns the smaller request.
  * False when there was nothing left to remove.
  */
-export async function shrinkContext({
-  conversationId,
-  messageId,
-  step,
-  client,
-  onEvent,
-}: NextCall): Promise<boolean> {
+export async function shrinkContext(call: NextCall): Promise<boolean> {
+  const { conversationId, messageId, step, client } = call;
   const { provider } = client;
 
-  const edits = await loadContextEdits(conversationId);
-  const exchanges = await loadReplayRows(conversationId, {
-    currentAgentMessageId: messageId,
-    afterMessageId: edits.summary?.throughMessageId,
-  });
+  const context = await loadContext(conversationId, messageId);
+  const { exchanges, edit } = context;
   const earlier = exchanges.filter((exchange) => exchange.answer !== null);
   const running = exchanges.filter((exchange) => exchange.answer === null);
 
   const newestEarlier = earlier.at(-1);
-  const throughToolCallId = clearPoint(running, {
-    edits,
-    provider,
-    keepTokens: 0,
-  });
+  const throughToolCallId = clearPoint(
+    { ...context, exchanges: running },
+    { provider, keepTokens: 0 },
+  );
   if (newestEarlier === undefined && throughToolCallId === null) {
     return false;
   }
 
-  if (newestEarlier !== undefined) {
-    await saveSummary({
-      conversationId,
+  const earlierSummary = edit?.summary ?? null;
+  const summary = newestEarlier
+    ? {
+        throughMessageId: newestEarlier.messageId,
+        text: listQuestions(earlierSummary?.text ?? null, earlier),
+      }
+    : earlierSummary;
+
+  await applyEdit(call, {
+    change: "shrunk",
+    tokensBefore: estimateRequest(context, provider),
+    edit: {
       messageId,
       step,
-      throughMessageId: newestEarlier.messageId,
-      text: listQuestions(edits.summary?.text ?? null, earlier),
-    });
-  }
-
-  const newEdits: ContextEdits = {
-    ...(await loadContextEdits(conversationId)),
-    clearedThrough: throughToolCallId ?? edits.clearedThrough,
-    lastEdit: { messageId, step },
-  };
-  const tokensBefore = estimateRequest(exchanges, { edits, provider });
-  const tokensAfter = estimateRequest(running, { edits: newEdits, provider });
-
-  if (throughToolCallId !== null) {
-    await saveClear({
-      conversationId,
-      messageId,
-      step,
-      throughToolCallId,
-      tokensBefore,
-      tokensAfter,
-    });
-  }
-  onEvent?.({ type: "context", change: "shrunk", tokensBefore, tokensAfter });
-
+      clearedThrough: throughToolCallId ?? edit?.clearedThrough ?? null,
+      summary,
+    },
+  });
   return true;
+}
+
+/**
+ * Saves `edit`, then reads the context back, so this request shows it exactly
+ * as every later one will.
+ */
+async function applyEdit(
+  { conversationId, messageId, client, onEvent }: NextCall,
+  {
+    change,
+    tokensBefore,
+    edit,
+  }: {
+    change: "cleared" | "summarized" | "shrunk";
+    tokensBefore: number;
+    edit: ContextEdit;
+  },
+): Promise<FittedContext> {
+  await saveContextEdit(conversationId, edit);
+
+  const context = await loadContext(conversationId, messageId);
+  const tokensAfter = estimateRequest(context, client.provider);
+  onEvent?.({ type: "context", change, tokensBefore, tokensAfter });
+
+  return { ...context, estimatedTokens: tokensAfter, mustAnswer: false };
 }
 
 /**
@@ -182,14 +176,13 @@ export async function shrinkContext({
  * would free too little or leave the request over `limit`.
  */
 async function clearOldResults(
-  { conversationId, messageId, step, client, limits, onEvent }: NextCall,
+  call: NextCall,
   { context, limit }: { context: FittedContext; limit: number },
 ): Promise<FittedContext | null> {
-  const { exchanges, edits, estimatedTokens: tokensBefore } = context;
+  const { messageId, step, client, limits } = call;
   const { provider } = client;
 
-  const throughToolCallId = clearPoint(exchanges, {
-    edits,
+  const throughToolCallId = clearPoint(context, {
     provider,
     keepTokens: limits.kept,
   });
@@ -197,34 +190,21 @@ async function clearOldResults(
     return null;
   }
 
-  const newEdits: ContextEdits = {
-    ...edits,
+  const edit: ContextEdit = {
+    messageId,
+    step,
     clearedThrough: throughToolCallId,
-    lastEdit: { messageId, step },
+    summary: context.edit?.summary ?? null,
   };
-  const tokensAfter = estimateRequest(exchanges, { edits: newEdits, provider });
+  const tokensBefore = context.estimatedTokens;
+  const tokensAfter = estimateRequest({ ...context, edit }, provider);
 
   const freed = tokensBefore - tokensAfter;
   if (tokensAfter > limit || freed < limits.minClear) {
     return null;
   }
 
-  await saveClear({
-    conversationId,
-    messageId,
-    step,
-    throughToolCallId,
-    tokensBefore,
-    tokensAfter,
-  });
-  onEvent?.({ type: "context", change: "cleared", tokensBefore, tokensAfter });
-
-  return {
-    exchanges,
-    edits: newEdits,
-    estimatedTokens: tokensAfter,
-    mustAnswer: false,
-  };
+  return applyEdit(call, { change: "cleared", tokensBefore, edit });
 }
 
 /**
@@ -236,56 +216,37 @@ async function summarizeOldestQuestions(
   call: NextCall,
   context: FittedContext,
 ): Promise<FittedContext> {
-  const { conversationId, messageId, step, client, limits, onEvent } = call;
-  const { provider } = client;
+  const { messageId, step, client, limits, onEvent } = call;
 
-  const throughMessageId = summaryPoint(context.exchanges, {
-    edits: context.edits,
-    provider,
+  const throughMessageId = summaryPoint(context, {
+    provider: client.provider,
     keepTokens: limits.kept,
   });
   if (throughMessageId === null) {
     return context;
   }
 
-  // As `loadReplayRows` splits them on every later request.
-  const isReplaced = (exchange: ReplayExchange) =>
-    exchange.answer !== null && exchange.messageId <= throughMessageId;
-  const kept = context.exchanges.filter((exchange) => !isReplaced(exchange));
-
   onEvent?.({ type: "context", change: "summarizing" });
   const text = await tryWriteSummary(call, {
-    earlierSummary: context.edits.summary?.text ?? null,
-    exchanges: context.exchanges.filter(isReplaced),
+    earlierSummary: context.edit?.summary?.text ?? null,
+    exchanges: context.exchanges.filter(
+      (exchange) => exchange.messageId <= throughMessageId,
+    ),
   });
   if (text === null) {
     return context;
   }
 
-  await saveSummary({
-    conversationId,
-    messageId,
-    step,
-    throughMessageId,
-    text,
-  });
-  // Read back, so this request shows it exactly as every later one will.
-  const edits = await loadContextEdits(conversationId);
-  const tokensAfter = estimateRequest(kept, { edits, provider });
-
-  onEvent?.({
-    type: "context",
+  return applyEdit(call, {
     change: "summarized",
     tokensBefore: context.estimatedTokens,
-    tokensAfter,
+    edit: {
+      messageId,
+      step,
+      clearedThrough: context.edit?.clearedThrough ?? null,
+      summary: { throughMessageId, text },
+    },
   });
-
-  return {
-    exchanges: kept,
-    edits,
-    estimatedTokens: tokensAfter,
-    mustAnswer: false,
-  };
 }
 
 /**

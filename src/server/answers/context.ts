@@ -1,6 +1,6 @@
 import { KNOBS, type SupportedModel } from "@/server/knobs";
 import type { LlmProvider } from "@/server/llm";
-import type { ContextEdits } from "./context-edits";
+import type { ContextEdit, ConversationContext } from "./context-edits";
 import type { MessageId } from "./conversations";
 import { answerSystemPrompt, refLine, summaryBlock } from "./prompt";
 import type {
@@ -54,13 +54,12 @@ export function estimateTokens(text: string, provider: LlmProvider): number {
 const estimatedQuestionHeaderTokens = 30;
 
 /**
- * About how many input tokens a request replaying `exchanges` with `edits` to
- * `provider` takes. `exchanges` are the ones the summary, if any, doesn't
- * stand in for.
+ * About how many input tokens a request made from `context` takes on
+ * `provider`.
  */
 export function estimateRequest(
-  exchanges: ReplayExchange[],
-  { edits, provider }: { edits: ContextEdits; provider: LlmProvider },
+  { exchanges, edit, citedSources }: ConversationContext,
+  provider: LlmProvider,
 ): number {
   const toolDefinitions = answerTools.map((tool) => tool.definition);
 
@@ -68,11 +67,12 @@ export function estimateRequest(
     estimateTokens(answerSystemPrompt, provider) +
     estimateTokens(JSON.stringify(toolDefinitions), provider);
 
-  if (edits.summary !== null) {
-    tokens += estimateTokens(summaryBlock(edits.summary), provider);
+  if (edit?.summary) {
+    const block = summaryBlock(edit.summary.text, citedSources);
+    tokens += estimateTokens(block, provider);
   }
   for (const exchange of exchanges) {
-    tokens += estimateExchange(exchange, { edits, provider });
+    tokens += estimateExchange(exchange, { edit, provider });
   }
 
   return tokens;
@@ -89,7 +89,7 @@ export function estimateRequest(
  */
 function estimateExchange(
   exchange: ReplayExchange,
-  { edits, provider }: { edits: ContextEdits; provider: LlmProvider },
+  { edit, provider }: { edit: ContextEdit | null; provider: LlmProvider },
 ): number {
   let tokens =
     estimatedQuestionHeaderTokens + estimateTokens(exchange.question, provider);
@@ -98,13 +98,13 @@ function estimateExchange(
     // Another provider's thinking is never sent: its adapter skips it.
     const isWholeTurnSent =
       step.provider === provider &&
-      isThinkingSent(exchange.messageId, step.step, edits);
+      isThinkingSent(exchange.messageId, step.step, edit);
     tokens += isWholeTurnSent
       ? step.outputTokens
       : estimateTokens(readableText(step), provider);
 
     for (const call of step.toolCalls) {
-      tokens += estimateTokens(shownResult(call, edits), provider);
+      tokens += estimateTokens(shownResult(call, edit), provider);
     }
   }
 
@@ -137,13 +137,13 @@ function readableText(step: ReplayStep): string {
 export function isThinkingSent(
   messageId: MessageId,
   step: number,
-  { lastEdit }: ContextEdits,
+  edit: ContextEdit | null,
 ): boolean {
-  if (lastEdit === null) return true;
+  if (edit === null) return true;
 
-  return messageId === lastEdit.messageId
-    ? step >= lastEdit.step
-    : messageId > lastEdit.messageId;
+  return messageId === edit.messageId
+    ? step >= edit.step
+    : messageId > edit.messageId;
 }
 
 /**
@@ -151,15 +151,19 @@ export function isThinkingSent(
  * note that says how to get it back. An error stays, and so does a result
  * shorter than its note. Empty while the call has no result.
  */
-export function shownResult(call: ReplayToolCall, edits: ContextEdits): string {
+export function shownResult(
+  call: ReplayToolCall,
+  edit: ContextEdit | null,
+): string {
   const output = call.output ?? "";
-  if (call.status !== "succeeded" || !isCleared(call.id, edits)) return output;
+  if (call.status !== "succeeded" || !isCleared(call.id, edit)) return output;
 
   const note = clearedNote(output, call.sources);
   return note.length < output.length ? note : output;
 }
 
-function isCleared(id: ToolCallId, { clearedThrough }: ContextEdits): boolean {
+function isCleared(id: ToolCallId, edit: ContextEdit | null): boolean {
+  const clearedThrough = edit?.clearedThrough ?? null;
   return clearedThrough !== null && id <= clearedThrough;
 }
 
@@ -198,12 +202,8 @@ function clearedNote(
  * they are the ones a follow-up most likely needs.
  */
 export function clearPoint(
-  exchanges: ReplayExchange[],
-  {
-    edits,
-    provider,
-    keepTokens,
-  }: { edits: ContextEdits; provider: LlmProvider; keepTokens: number },
+  { exchanges, edit }: ConversationContext,
+  { provider, keepTokens }: { provider: LlmProvider; keepTokens: number },
 ): ToolCallId | null {
   const steps = exchanges
     .flatMap((exchange) => exchange.steps)
@@ -213,11 +213,11 @@ export function clearPoint(
   let tokens = 0;
   for (const [index, step] of steps.entries()) {
     for (const call of step.toolCalls.toReversed()) {
-      tokens += estimateTokens(shownResult(call, edits), provider);
+      tokens += estimateTokens(shownResult(call, edit), provider);
 
       const isNewestStep = index === 0;
       if (!isNewestStep && tokens > keepTokens) {
-        return isCleared(call.id, edits) ? null : call.id;
+        return isCleared(call.id, edit) ? null : call.id;
       }
     }
   }
@@ -237,12 +237,8 @@ export function clearPoint(
  * fit in a request that is too big because of it, and nothing would shrink.
  */
 export function summaryPoint(
-  exchanges: ReplayExchange[],
-  {
-    edits,
-    provider,
-    keepTokens,
-  }: { edits: ContextEdits; provider: LlmProvider; keepTokens: number },
+  { exchanges, edit }: ConversationContext,
+  { provider, keepTokens }: { provider: LlmProvider; keepTokens: number },
 ): MessageId | null {
   const finished = exchanges
     .filter((exchange) => exchange.answer !== null)
@@ -250,7 +246,7 @@ export function summaryPoint(
 
   let tokens = 0;
   for (const [index, exchange] of finished.entries()) {
-    tokens += estimateExchange(exchange, { edits, provider });
+    tokens += estimateExchange(exchange, { edit, provider });
 
     const isNewest = index === 0;
     if (!isNewest && tokens > keepTokens) {

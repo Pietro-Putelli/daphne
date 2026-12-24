@@ -12,9 +12,8 @@ import {
   answerSystemPrompt,
   answerTools,
   findConversation,
-  loadContextEdits,
+  loadContext,
   loadConversationScope,
-  loadReplayRows,
   renderMessages,
 } from "@/server/answers";
 import { getDb } from "@/server/db";
@@ -32,15 +31,11 @@ try {
     process.exitCode = 1;
   } else {
     const scope = await loadConversationScope(conversation);
-    const edits = await loadContextEdits(conversation.id);
-    const exchanges = await loadReplayRows(conversation.id, {
-      afterMessageId: edits.summary?.throughMessageId,
-    });
+    const context = await loadContext(conversation.id);
 
-    const messages = renderMessages(exchanges, {
+    const messages = renderMessages(context, {
       dataSourceNames: scope.map((dataSource) => dataSource.name),
       forcedFinalNext: false,
-      edits,
     });
     const request = {
       system: answerSystemPrompt,

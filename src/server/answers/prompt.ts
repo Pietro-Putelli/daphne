@@ -42,17 +42,12 @@ export const finalStepNote =
 
 /**
  * What stands in for the conversation's earliest questions, in front of the
- * first question kept. `passages` lists the refs that `text` cites.
+ * first question kept. `citedSources` is what the refs in `text` point to.
  */
-export function summaryBlock({
-  text,
-  passages,
-}: {
-  text: string;
-  passages: string | null;
-}): string {
+export function summaryBlock(text: string, citedSources: RefSource[]): string {
+  const passages = citedSources.map(refLine).join("\n");
   const passagesPart =
-    passages === null
+    passages === ""
       ? ""
       : `\n\nPassages it cites (call open_ref to read one):\n${passages}`;
 

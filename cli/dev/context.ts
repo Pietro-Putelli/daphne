@@ -5,24 +5,21 @@
 //
 // First the size of the request the next question would build on, question by
 // question, with old results and questions as that request shows them; then
-// each time old results were cleared, or the oldest questions summarized; then
-// what each past model call was expected to hold and what the provider
-// reported. The budget and the sizes are in the answer model's tokens.
+// each time room was made, and how; then what each past model call was expected
+// to hold and what the provider reported. The budget and the sizes are in the
+// answer model's tokens.
 import {
   contextLimits,
   estimateRequest,
   estimateTokens,
   findConversation,
-  loadClears,
+  loadContext,
   loadContextEdits,
   loadReplayRows,
   loadStepUsage,
-  loadSummaries,
   shownResult,
-  type ContextClear,
-  type ContextEdits,
+  type ContextEdit,
   type ContextLimits,
-  type ContextSummary,
   type MessageId,
   type ReplayExchange,
   type ReplayToolCall,
@@ -54,26 +51,22 @@ try {
     process.exitCode = 1;
   } else {
     const exchanges = await loadReplayRows(conversation.id);
+    const context = await loadContext(conversation.id);
     const edits = await loadContextEdits(conversation.id);
-    const clears = await loadClears(conversation.id);
-    const summaries = await loadSummaries(conversation.id);
     const usage = await loadStepUsage(conversation.id);
 
-    const sent = exchanges.filter((exchange) => !isSummarized(exchange, edits));
-    const tokens = estimateRequest(sent, { edits, provider });
+    const tokens = estimateRequest(context, provider);
     printBudget(tokens, contextLimits(KNOBS.answerModel));
 
     printTable(
       ["#", "question", "steps", "results, tokens", "shown as"],
-      exchanges.map((exchange, index) => exchangeRow(exchange, index, edits)),
+      exchanges.map((exchange, index) =>
+        exchangeRow(exchange, index, context.edit),
+      ),
     );
     console.log();
-    if (clears.length > 0) {
-      printClears(clears, exchanges);
-      console.log();
-    }
-    if (summaries.length > 0) {
-      printSummaries(summaries, exchanges);
+    if (edits.length > 0) {
+      printEdits(edits, exchanges);
       console.log();
     }
     printSteps(usage, exchanges);
@@ -93,71 +86,63 @@ function printBudget(tokens: number, limits: ContextLimits) {
 /** The next request shows a summary instead of this exchange. */
 function isSummarized(
   { messageId }: ReplayExchange,
-  { summary }: ContextEdits,
+  edit: ContextEdit | null,
 ): boolean {
+  const summary = edit?.summary ?? null;
   return summary !== null && messageId <= summary.throughMessageId;
 }
 
 function exchangeRow(
   exchange: ReplayExchange,
   index: number,
-  edits: ContextEdits,
+  edit: ContextEdit | null,
 ): string[] {
   const start = [
     `${index + 1}`,
     shorten(exchange.question),
     `${exchange.steps.length}`,
   ];
-  if (isSummarized(exchange, edits)) {
+  if (isSummarized(exchange, edit)) {
     return [...start, "0", "summarized"];
   }
 
   const calls = exchange.steps.flatMap((step) => step.toolCalls);
   const resultTokens = calls.reduce(
-    (total, call) => total + estimateTokens(shownResult(call, edits), provider),
+    (total, call) => total + estimateTokens(shownResult(call, edit), provider),
     0,
   );
 
-  return [...start, count(resultTokens), shownAs(calls, edits)];
+  return [...start, count(resultTokens), shownAs(calls, edit)];
 }
 
-function shownAs(calls: ReplayToolCall[], edits: ContextEdits): string {
+function shownAs(calls: ReplayToolCall[], edit: ContextEdit | null): string {
   const cleared = calls.filter(
-    (call) => call.output !== null && shownResult(call, edits) !== call.output,
+    (call) => call.output !== null && shownResult(call, edit) !== call.output,
   );
   if (cleared.length === 0) return "full";
   return cleared.length === calls.length ? "cleared" : "partly cleared";
 }
 
-function printClears(clears: ContextClear[], exchanges: ReplayExchange[]) {
+function printEdits(edits: ContextEdit[], exchanges: ReplayExchange[]) {
   const answerNumbers = numberAnswers(exchanges);
 
-  printTable(
-    ["cleared at answer", "step", "tokens before", "after"],
-    clears.map(({ messageId, step, tokensBefore, tokensAfter }) => [
-      answerNumbers.get(messageId) ?? "-",
-      `${step}`,
-      count(tokensBefore),
-      count(tokensAfter),
-    ]),
-  );
-}
+  const rows = edits.map((edit, index) => {
+    // Each edit repeats what the one before it left out: show what it added.
+    const previous = index > 0 ? edits[index - 1] : null;
+    const { clearedThrough, summary } = edit;
+    const isNewClear = clearedThrough !== (previous?.clearedThrough ?? null);
+    const isNewSummary = summary?.text !== previous?.summary?.text;
 
-function printSummaries(
-  summaries: ContextSummary[],
-  exchanges: ReplayExchange[],
-) {
-  const answerNumbers = numberAnswers(exchanges);
-
-  printTable(
-    ["summarized at answer", "step", "through answer", "words"],
-    summaries.map((summary) => [
-      answerNumbers.get(summary.messageId) ?? "-",
-      `${summary.step}`,
-      answerNumbers.get(summary.throughMessageId) ?? "-",
-      count(summary.text.split(/\s+/).length),
-    ]),
-  );
+    return [
+      answerNumbers.get(edit.messageId) ?? "-",
+      `${edit.step}`,
+      isNewClear ? "yes" : "-",
+      summary && isNewSummary
+        ? `through answer ${answerNumbers.get(summary.throughMessageId) ?? "-"}, ${count(summary.text.split(/\s+/).length)} words`
+        : "-",
+    ];
+  });
+  printTable(["room made at answer", "step", "cleared", "summarized"], rows);
 }
 
 /** Each succeeded answer's number in the first table. */

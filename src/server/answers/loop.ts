@@ -272,17 +272,12 @@ async function callModel(
   run: AnswerRun,
   nextCall: NextCall,
 ): Promise<ModelCall> {
-  const {
-    exchanges,
-    edits,
-    estimatedTokens,
-    mustAnswer: isFinalStep,
-  } = await fitContext(nextCall);
+  const context = await fitContext(nextCall);
+  const { estimatedTokens, mustAnswer: isFinalStep } = context;
 
-  const messages = renderMessages(exchanges, {
+  const messages = renderMessages(context, {
     dataSourceNames: run.scope.map((dataSource) => dataSource.name),
     forcedFinalNext: isFinalStep,
-    edits,
   });
 
   try {
