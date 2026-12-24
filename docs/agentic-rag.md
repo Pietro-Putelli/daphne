@@ -3,9 +3,11 @@
 A model answers each question in a loop. Every step replays the whole
 conversation from Postgres, makes one model call, runs the tools it asks
 for in parallel and saves their results. The loop ends when the model
-answers without calling a tool, or after 32 tool steps, when a last step
-forces an answer. The answer cites the passages it used, and each citation
-points to a stored copy of exactly what the model read.
+answers without calling a tool. A last step forces an answer after 32 tool
+steps, or sooner when the request is too big and clearing old results would
+not free enough. Old text makes way as a conversation grows, so it doesn't run
+out of room. The answer cites the passages it used, and each citation points
+to a stored copy of exactly what the model read.
 
 ## The tools
 
@@ -90,6 +92,14 @@ was found returns `No document …; it may have been deleted.`
   `find_documents`, then `[More: call again with after="…"]` while there are
   more. No refs.
 
+### `open_ref`
+
+- **Input:** `ref`, one shown earlier in the conversation.
+- **How:** reads the text saved in `sources` when the ref was first shown,
+  never the document as it is now.
+- **Output:** the same block under the same ref, whole. An unknown ref returns
+  `No ref "zzz" in this conversation.`
+
 ## Citations
 
 1. **Refs.** Before a step runs its tools, each call reserves 3-character
@@ -105,25 +115,85 @@ was found returns `No document …; it may have been deleted.`
    succeeds, its refs are saved in order in `message_citations`, each linked
    to a source this answer or an earlier succeeded one saw, or to none.
 
+## Long conversations
+
+Before every model call, `fitContext` estimates the size of the request and
+makes room if it is too big. The limits are shares of one budget per model,
+all in `src/server/knobs.ts`:
+
+| Limit                                        | Share | OpenAI tokens | Claude tokens |
+| -------------------------------------------- | ----- | ------------- | ------------- |
+| Budget: the size to keep every request under | 1     | 128,000       | 192,000       |
+| A new question over this makes room first    | 2/3   | 85,333        | 128,000       |
+| The newest text a clear or a summary keeps   | 1/5   | 25,600        | 38,400        |
+| The least a clear must free                  | 15%   | 19,200        | 28,800        |
+
+1. **Clear old tool results.** All but the newest become a short note that
+   keeps their refs, and `open_ref` brings any of them back:
+
+   ```
+   [Removed to save space. Call open_ref before citing or quoting one of these:]
+   r6u | architecture-decisions/0002-use-qdrant-for-vector-search.md | ADR 0002: Use Qdrant for vector search
+   ```
+
+2. **Summarize the oldest questions,** when a new question starts and clearing
+   would free too little. The model writes the summary, at most about 1,500
+   words, and later ones take in the earlier one. It keeps the user's goal,
+   each question's conclusion and its citations, so `open_ref` works from it
+   too:
+
+   ```
+   <conversation_summary>
+   The earliest questions of this conversation were replaced by this summary.
+
+   ## Goal
+   The user is writing an essay on the weak points of Darwin's argument …
+
+   ## Questions and answers
+   1. **What does Darwin say about the fossil record?** … :cite[r6u]
+
+   Passages it cites (call open_ref to read one):
+   r6u | origin-of-species/09-on-the-imperfection-of-the-geological-record.md | …
+   </conversation_summary>
+   ```
+
+3. **Answer with what is there,** in the middle of an answer that is over the
+   whole budget, when clearing would free too little: the next step is the
+   forced last one.
+4. **Shrink and try once more,** when the provider still rejects a request as
+   too long. Every earlier question is replaced by a plain list, without a
+   model call, and the answer keeps only its newest step's results. If that
+   is still too long, this answer fails and the conversation goes on. The list
+   stays: the model no longer sees the earlier answers.
+
+The user never has to do anything. The terminal shows one line when it
+happens, such as `cleared old results (16,229 → 9,301 tokens)`, and
+`summarizing the oldest questions…` while a summary is being written, which
+can take half a minute. `bun run context <uid>` shows what a conversation's
+next request holds and every time room was made.
+
 ## The data
 
 ```
 conversations ─< messages: question, answer, question, answer …
                     answer ─< message_steps ─< tool_calls ─< sources
                     answer ─< message_citations >─ sources (or none)
+conversations ─< context_edits: what later requests leave out
 ```
 
-| Table               | One row per                | Key columns                                                                                   |
-| ------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
-| `conversations`     | conversation               | `uid` (public id), `data_source_ids` (fixed at creation)                                      |
-| `messages`          | question or answer         | `role`, `content`; an answer's `status` (created, succeeded, failed, cancelled) and `error`   |
-| `message_steps`     | model call                 | `step`, `forced_final`, `provider`, `model`, `parts` (json, as produced), `stop`, tokens      |
-| `tool_calls`        | tool call                  | `call_id`, `tool`, `input`, `status`, `output` (exactly what the model got), `refs_allocated` |
-| `sources`           | ref shown in a tool output | `ref`, `document_id`, `revision_id`, `title`, `text`                                          |
-| `message_citations` | ref an answer cites        | `position`, `ref` as written, `source_id` (null: nothing backs it)                            |
+| Table               | One row per                | Key columns                                                                                                                               |
+| ------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations`     | conversation               | `uid` (public id), `data_source_ids` (fixed at creation)                                                                                  |
+| `messages`          | question or answer         | `role`, `content`; an answer's `status` (created, succeeded, failed, cancelled) and `error`                                               |
+| `message_steps`     | model call                 | `step`, `forced_final`, `provider`, `model`, `parts` (json, as produced), `stop`, tokens used, cached and estimated                       |
+| `tool_calls`        | tool call                  | `call_id`, `tool`, `input`, `status`, `output` (exactly what the model got), `refs_allocated`                                             |
+| `sources`           | ref shown in a tool output | `ref`, `document_id`, `revision_id`, `title`, `text`                                                                                      |
+| `message_citations` | ref an answer cites        | `position`, `ref` as written, `source_id` (null: nothing backs it)                                                                        |
+| `context_edits`     | time room was made         | `message_id` and `step` it was made for, `cleared_through_tool_call_id`, `summary_through_message_id`, `summary`; only the newest applies |
 
 Rows are only appended; an answer and a tool call are each finished once.
-Replay reads exactly these rows, so what is stored is what the model saw.
+Every request's messages are rebuilt from these rows. Making room deletes
+nothing: it adds a row that says what later requests leave out.
 
 ## Decisions
 
@@ -166,7 +236,7 @@ Replay reads exactly these rows, so what is stored is what the model saw.
   the process.
 - **Cost:** each call downloads the processed text again.
 
-### Append-only history, replayed every step
+### Append-only history, except for saved edits, replayed every step
 
 - **Why:** an unchanged prefix keeps the provider's prompt cache and the
   model's earlier thinking. Anything rendered differently on a later request
@@ -174,6 +244,42 @@ Replay reads exactly these rows, so what is stored is what the model saw.
   carries the day it was asked), tools are sorted, and parts are stored
   exactly as produced. Failed, cancelled and unfinished exchanges are left
   out.
+- **The exception:** a clear or a summary changes earlier messages once. It is
+  a saved row, so every later request applies it the same way and the prefix
+  is stable again.
+- **Cost:** each one misses the cache once. The model's thinking from before it
+  is no longer sent: Claude ties thinking to the exact messages before it,
+  and one rule for every provider is simpler.
+
+### Clear first, summarize later
+
+- **Why:** tool results were 89% of what an answer added in our first
+  conversations, and the text stays in `sources`, so clearing loses nothing
+  the model can't reopen. A summary costs a model call and loses detail.
+- **Why not at every step:** each clear costs the cache and the thinking. So
+  room is made when a question starts, and in the middle of an answer only
+  over the whole budget.
+- **Rejected:** _the providers' own context editing:_ each works differently,
+  and neither lets us write the note that keeps the refs. _Asking the user to
+  compact:_ they would have to stop for something the app can do.
+- **Cost:** the model may cite a passage it can no longer see instead of
+  reopening it.
+
+### Sizes are estimated, not counted
+
+- **Why:** the last request's reported size no longer applies after an edit,
+  and counting with the provider is one more call per step. Text counts by its
+  length, and the model's own turns by the tokens the provider reported.
+- **Cost:** the estimate can be wrong, so a request that the provider rejects
+  as too long is shrunk and tried once more.
+
+### The newest step's results are never removed
+
+- **Why:** the model asked for them and hasn't answered from them yet.
+- **Cost:** one step can go over the budget. In a check with a budget of 20,000
+  tokens, the model reopened seven passages at once and sent 46,000.
+- **Revisit:** if that happens at the real budget, return long passages from
+  `open_ref` in slices.
 
 ### Refs unique in a conversation, reserved before tools run
 

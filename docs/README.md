@@ -21,7 +21,8 @@ S3 bucket ──────►│ changed? → parse → split → embed → wr
 
 search:  question → embed → Qdrant → keep hits that match Postgres → results
 browse:  folder, title or tag → Postgres indexes → documents
-answer:  question → agent loop (search, read, browse; up to 32 steps) → answer naming its documents
+answer:  question → make room if the conversation is long → agent loop (search, read, browse; up to 32 steps)
+                  → answer naming its documents
 ```
 
 ## Reading order
@@ -31,7 +32,7 @@ answer:  question → agent loop (search, read, browse; up to 32 steps) → answ
    consistent.
 3. [Search](search.md): from a question to cited passages.
 4. [Agentic RAG](agentic-rag.md): the agent loop, its tools, citations, and
-   how a conversation is replayed to the model.
+   how a conversation is replayed to the model, however long it gets.
 
 ## Principles behind every decision
 
