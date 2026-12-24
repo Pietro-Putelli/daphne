@@ -197,8 +197,6 @@ export type ReplayToolCall = {
   id: ToolCallId;
   /** The provider's id, which pairs the result with its call. */
   callId: string;
-  tool: string;
-  input: unknown;
   status: ToolCallStatus;
   /** Null while the call is running, or if its run died. */
   output: string | null;
@@ -270,7 +268,7 @@ export async function loadReplayRows(
       ORDER BY message_id, step
     `,
     sql`
-      SELECT id, message_id, step, call_id, tool, input, status, output
+      SELECT id, message_id, step, call_id, status, output
       FROM tool_calls
       WHERE message_id = ANY(${messageIds}::bigint[])
       ORDER BY id
@@ -311,8 +309,6 @@ export async function loadReplayRows(
     const call: ReplayToolCall = {
       id: parseToolCallId(row.id),
       callId: parseText(row.call_id),
-      tool: parseText(row.tool),
-      input: row.input,
       status: parseToolCallStatus(row.status),
       output: row.output === null ? null : parseText(row.output),
       sources: [],
