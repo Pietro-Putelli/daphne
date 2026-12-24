@@ -57,8 +57,9 @@ export class AnthropicClient implements LlmClient {
         tools: request.tools.map(toAnthropicTool),
         tool_choice: { type: request.toolChoice },
         output_config: { effort: KNOBS.answerEffort },
-        // drop_block: replay is append-only, but a later change to the system
-        // prompt or the tools would otherwise fail every old conversation.
+        // drop_block: replay leaves out thinking it knows is stale, but a later
+        // change to the system prompt or the tools would otherwise fail every
+        // old conversation.
         thinking: {
           type: "adaptive",
           block_binding: { prefix_mismatch_behavior: "drop_block" },
@@ -76,6 +77,7 @@ export class AnthropicClient implements LlmClient {
     try {
       const message = await stream.finalMessage();
       const usage = message.usage;
+      logDroppedThinking(message);
 
       return {
         parts: message.content.map(toPart),
@@ -94,6 +96,25 @@ export class AnthropicClient implements LlmClient {
       throw toLlmError(error);
     }
   }
+}
+
+/**
+ * Replay leaves out the thinking it knows is stale, so a drop means that
+ * something else changed earlier in the conversation: the system prompt, the
+ * tools, or a bug in replay. The answer goes on without that thinking, so
+ * only this line shows it.
+ */
+function logDroppedThinking(message: Anthropic.Beta.BetaMessage) {
+  const dropped = (message.input_transformations ?? []).filter(
+    (entry) =>
+      entry.type === "thinking_dropped" &&
+      entry.reason === "prefix_binding_mismatch",
+  );
+  if (dropped.length === 0) return;
+
+  console.error(
+    `Anthropic dropped ${dropped.length} thinking blocks: the conversation before them changed.`,
+  );
 }
 
 function toAnthropicMessages(message: LlmMessage): BetaMessageParam[] {
