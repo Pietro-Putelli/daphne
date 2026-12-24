@@ -14,6 +14,7 @@ import type {
   ResponseReasoningItem,
 } from "openai/resources/responses/responses";
 import { openAiApiKey } from "../../env";
+import { KNOBS } from "../../knobs";
 import {
   LlmError,
   type LlmClient,
@@ -26,9 +27,6 @@ import {
 } from "../types";
 
 const provider = "openai";
-
-// The same output budget as the Anthropic adapter, so models compare fairly.
-const maxOutputTokens = 64_000;
 
 /**
  * Calls OpenAI models through the Responses API, statelessly: every request
@@ -48,12 +46,12 @@ export class OpenAiClient implements LlmClient {
     const stream = this.client.responses.stream(
       {
         model: this.model,
-        max_output_tokens: maxOutputTokens,
+        max_output_tokens: KNOBS.maxOutputTokens,
         instructions: request.system,
         input: request.messages.flatMap(toOpenAiItems),
         tools: request.tools.map(toOpenAiTool),
         tool_choice: request.toolChoice,
-        reasoning: { effort: "high" },
+        reasoning: { effort: KNOBS.answerEffort },
         include: ["reasoning.encrypted_content"],
         store: false,
       },

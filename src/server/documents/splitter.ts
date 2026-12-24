@@ -2,13 +2,6 @@ import { createHash } from "node:crypto";
 import type { Section } from "./sections";
 import type { Tokenizer } from "./tokens";
 
-/**
- * The default chunk size, in tokens. Each data source stores its own
- * (`data_sources.max_chunk_size`, 512 unless changed), so every machine
- * splits a data source the same way; changing it takes a `rechunk`.
- */
-export const maxChunkTokens = 512;
-
 export type Chunk = {
   /** The chunk's position in its document, from 0. */
   chunkIndex: number;
@@ -40,11 +33,11 @@ export type SplitResult =
 export function splitDocument({
   tree,
   tokenizer,
-  maxTokens = maxChunkTokens,
+  maxTokens,
 }: {
   tree: Section;
   tokenizer: Tokenizer;
-  maxTokens?: number;
+  maxTokens: number;
 }): SplitResult {
   const counted = countSection({
     section: tree,

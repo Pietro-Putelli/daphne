@@ -1,3 +1,5 @@
+import { KNOBS } from "@/server/knobs";
+
 // The fixed text of every answer request: the system prompt, how each
 // question is framed, and the note that forces the last step to answer.
 //
@@ -5,13 +7,6 @@
 // change to it, or any value that differs between two calls (such as the
 // current time), changes the replayed prefix: the provider's cache misses and
 // old thinking is dropped, without any error. Only the stored rows may vary.
-
-/**
- * Tool steps per question before a last step forces an answer. Deliberately
- * high until the evaluations measure how many steps questions really need.
- * The system prompt states it, so the loop reads it from here.
- */
-export const maxToolSteps = 32;
 
 export const answerSystemPrompt = `You answer engineering questions for a team, using only the team's documents, which you reach through tools.
 
@@ -23,7 +18,7 @@ How to research:
 - Do not repeat a search that already failed.
 
 How much to research:
-- You have at most ${maxToolSteps} tool steps per question. It is a ceiling, not a target.
+- You have at most ${KNOBS.maxToolSteps} tool steps per question. It is a ceiling, not a target.
 - A fact (a name, a value, a date): 1–3 steps. Search, confirm it in one document, answer.
 - A decision ("why did we choose X?"): find the decision record, then read what led to it and what changed after. Usually 4–8 steps.
 - A comparison or a history across several documents: search each part separately, up to the full budget.

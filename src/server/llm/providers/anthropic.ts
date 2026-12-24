@@ -6,6 +6,7 @@ import Anthropic, {
   InternalServerError,
   RateLimitError,
 } from "@anthropic-ai/sdk";
+import { KNOBS } from "../../knobs";
 import {
   LlmError,
   type LlmClient,
@@ -23,9 +24,6 @@ type BetaContentBlockParam = Anthropic.Beta.BetaContentBlockParam;
 type BetaToolUnion = Anthropic.Beta.BetaToolUnion;
 
 const provider = "anthropic";
-
-// Long enough for an answer after adaptive thinking at high effort.
-const maxOutputTokens = 64_000;
 
 /**
  * - server-side-fallback: a refusal is retried server-side on the
@@ -53,12 +51,12 @@ export class AnthropicClient implements LlmClient {
     const stream = this.client.beta.messages.stream(
       {
         model: this.model,
-        max_tokens: maxOutputTokens,
+        max_tokens: KNOBS.maxOutputTokens,
         system: request.system,
         messages: request.messages.flatMap(toAnthropicMessages),
         tools: request.tools.map(toAnthropicTool),
         tool_choice: { type: request.toolChoice },
-        output_config: { effort: "high" },
+        output_config: { effort: KNOBS.answerEffort },
         // drop_block: replay is append-only, but a later change to the system
         // prompt or the tools would otherwise fail every old conversation.
         thinking: {

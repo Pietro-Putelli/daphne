@@ -7,6 +7,7 @@ import {
   parseText,
   rowIdNumber,
 } from "../db";
+import { KNOBS } from "../knobs";
 
 /** The `data_sources.id` of a data source. */
 export type DataSourceId = number & { readonly __brand: "DataSourceId" };
@@ -20,14 +21,17 @@ export type DataSource = {
   embeddingModel: string;
   /** Whether PDF pages without a text layer are OCR'd at ingest. */
   ocrEnabled: boolean;
-  /** The most tokens one chunk may hold (default 512). */
+  /**
+   * The most tokens one chunk may hold. Stored rather than read from `KNOBS`,
+   * so every machine splits a data source the same way.
+   */
   maxChunkSize: number;
   createdAt: Date;
 };
 
 /**
- * Inserts a data source. Throws if one with this name already exists, or if
- * the name contains "/".
+ * Inserts a data source, with chunks of `KNOBS.defaultChunkTokens`. Throws if
+ * one with this name already exists, or if the name contains "/".
  */
 export async function createDataSource({
   name,
@@ -38,8 +42,8 @@ export async function createDataSource({
 }): Promise<DataSource> {
   const uid = crypto.randomUUID().replaceAll("-", "");
   const [row] = await getDb()`
-    INSERT INTO data_sources (name, uid, embedding_model)
-    VALUES (${name}, ${uid}, ${embeddingModel})
+    INSERT INTO data_sources (name, uid, embedding_model, max_chunk_size)
+    VALUES (${name}, ${uid}, ${embeddingModel}, ${KNOBS.defaultChunkTokens})
     RETURNING *
   `;
   return parseDataSource(row);

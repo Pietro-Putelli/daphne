@@ -76,8 +76,10 @@ export type LlmTurnRequest = {
   onTextDelta?: (delta: string) => void;
 };
 
+export type LlmProvider = "anthropic" | "openai";
+
 export interface LlmClient {
-  readonly provider: string;
+  readonly provider: LlmProvider;
   readonly model: string;
 
   /**

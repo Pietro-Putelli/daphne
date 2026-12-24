@@ -6,7 +6,7 @@
 //                              second replays the first turn's parts and the
 //                              tool result, as the answer loop will
 //
-// The model comes from ANSWER_MODEL (default anthropic:claude-opus-5-5).
+// The model is `KNOBS.answerModel`, unless ANSWER_MODEL names another.
 // Ctrl-C cancels the request.
 import { parseArgs } from "node:util";
 import { answerModelSpec } from "@/server/env";

@@ -7,7 +7,6 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
-  maxChunkTokens,
   renderDocumentTree,
   splitDocument,
   tokenizerFor,
@@ -15,6 +14,7 @@ import {
   defaultEmbeddingModel,
 } from "@/server/documents";
 import { parseFile } from "@/server/ingest";
+import { KNOBS } from "@/server/knobs";
 
 // The model data sources embed with; it decides the tokenizer.
 const embeddingModel = defaultEmbeddingModel;
@@ -25,7 +25,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 
-const maxTokens = Number(values["max-chunk-size"] ?? maxChunkTokens);
+const maxTokens = Number(values["max-chunk-size"] ?? KNOBS.defaultChunkTokens);
 if (
   positionals.length === 0 ||
   !Number.isInteger(maxTokens) ||

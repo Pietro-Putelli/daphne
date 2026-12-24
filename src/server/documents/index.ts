@@ -27,12 +27,7 @@ export {
 } from "./revisions";
 export { renderDocumentTree, sectionText, type Section } from "./sections";
 export { loadDocumentText, type DocumentText } from "./texts";
-export {
-  maxChunkTokens,
-  splitDocument,
-  type Chunk,
-  type SplitResult,
-} from "./splitter";
+export { splitDocument, type Chunk, type SplitResult } from "./splitter";
 export { tokenizerFor, type Tokenizer } from "./tokens";
 export {
   countChunkPoints,

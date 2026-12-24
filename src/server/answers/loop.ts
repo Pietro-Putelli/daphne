@@ -1,5 +1,6 @@
-import { answerContextBudget, answerModelSpec } from "@/server/env";
+import { answerModelSpec } from "@/server/env";
 import type { DataSource } from "@/server/documents";
+import { KNOBS } from "@/server/knobs";
 import {
   LlmError,
   llmClientFor,
@@ -17,7 +18,7 @@ import {
 } from "./conversations";
 import { parseCitedRefs, refAt, refCount, refsFor } from "./citations";
 import { estimateRequest } from "./context";
-import { answerSystemPrompt, maxToolSteps } from "./prompt";
+import { answerSystemPrompt } from "./prompt";
 import { renderMessages } from "./replay";
 import {
   finishToolCall,
@@ -32,13 +33,6 @@ import { answerTools, runTool } from "./tools";
 // from Postgres, until the model answers without calling a tool. Every step
 // and tool result is saved before the next step reads it back, so what the
 // model saw is exactly what the rows hold.
-
-/**
- * Chunks one step's searches return in total, split evenly between that
- * step's `semantic_search` calls, so asking several questions at once doesn't
- * multiply what the model has to read.
- */
-const searchChunksPerStep = 16;
 
 /** Longer questions are almost always pasted documents, not questions. */
 const maxQuestionCharacters = 8_000;
@@ -110,8 +104,6 @@ export async function answerQuestion({
   let client: LlmClient;
   try {
     client = llmClientFor(answerModelSpec(process.env.ANSWER_MODEL));
-    // Only checked, so that a bad value is reported like a bad model name.
-    answerContextBudget(process.env.ANSWER_CONTEXT_BUDGET);
   } catch (error) {
     return { kind: "invalid", reason: errorMessage(error) };
   }
@@ -166,13 +158,13 @@ type AnswerRun = {
 };
 
 /**
- * Steps 0 to maxToolSteps - 1 may call tools. Step maxToolSteps is the
- * forced last one: tools are still sent, so the prompt stays the same and
+ * Steps 0 to `KNOBS.maxToolSteps` - 1 may call tools. The step after them is
+ * the forced last one: tools are still sent, so the prompt stays the same and
  * cached, but with tool choice "none" and a note asking for the answer.
  */
 async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
   for (let step = 0; ; step++) {
-    const isFinalStep = step === maxToolSteps;
+    const isFinalStep = step === KNOBS.maxToolSteps;
 
     if (run.signal?.aborted) {
       return cancel(run);
@@ -186,7 +178,10 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       run.conversation.id,
       run.agentMessageId,
     );
-    const estimatedInputTokens = estimateRequest(exchanges);
+    const estimatedInputTokens = estimateRequest(
+      exchanges,
+      run.client.provider,
+    );
 
     const messages = renderMessages(exchanges, {
       dataSourceNames: run.scope.map((dataSource) => dataSource.name),
@@ -408,7 +403,7 @@ function planToolCalls(
   // Rounding up keeps each search at 1 chunk or more.
   const searches = calls.filter((call) => call.name === "semantic_search");
   const searchTopK = Math.ceil(
-    searchChunksPerStep / Math.max(1, searches.length),
+    KNOBS.searchChunksPerStep / Math.max(1, searches.length),
   );
 
   let nextRef = allocatedRefs;

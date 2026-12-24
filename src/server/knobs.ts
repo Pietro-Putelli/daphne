@@ -1,0 +1,109 @@
+// The values we tune, each with why it has this value and when to change it.
+// Not here: secrets and per-machine settings (env.ts), and safety limits such
+// as timeouts and file sizes, which stay next to the code they protect.
+import type { LlmProvider } from "@/server/llm";
+
+/**
+ * The models Daphne can answer with, as `<provider>:<model>`: the newest of
+ * each family. Before adding one, run `bun run llm --tool-test` with it.
+ */
+export const supportedModels = [
+  "openai:gpt-6.3-astra",
+  "openai:gpt-6.2-sol",
+  "anthropic:claude-opus-5-6",
+] as const;
+
+export type SupportedModel = (typeof supportedModels)[number];
+
+export const KNOBS = {
+  // Model
+
+  /** The model that answers. Pick one from `supportedModels`. */
+  answerModel: "openai:gpt-6.2-sol" satisfies SupportedModel,
+
+  /**
+   * How hard the model thinks, the same for every model so they compare
+   * fairly. A starting guess: raise it if the evals show weak answers.
+   */
+  answerEffort: "medium",
+
+  /** Thinking and answer together. High, because a cut-off answer fails. */
+  maxOutputTokens: 64_000,
+
+  // Context
+
+  /**
+   * The size to keep an answer's requests under, in the model's own tokens.
+   * Models miss more as requests grow. 128K is the largest size this benchmark
+   * tests where the newest relatives of our models score over 80% even at the
+   * low end of the error margin. At 128K, GPT-5.6 Sol scores 92% and Opus 5
+   * 91%; at 256K, 84% and 66%. The 80% is our choice.
+   * https://contextarena.ai/?needles=8&models=openai/gpt-5.6-sol%7Cmax,anthropic/claude-opus-5%7Cmax
+   *
+   * The benchmark's tokens are about the size of OpenAI's. Claude needs about
+   * 1.5 times as many for the same text (see `charactersPerToken`), so its
+   * budget is 128K × 1.5: the same amount of text.
+   *
+   * This is an estimation; the evals are responsible for adjusting it. Our own
+   * models aren't in the benchmark yet, their relatives ran at max effort, and
+   * no Astra was tested, so it borrows Sol's budget.
+   */
+  contextBudgetTokens: {
+    "openai:gpt-6.3-astra": 128_000,
+    "openai:gpt-6.2-sol": 128_000,
+    "anthropic:claude-opus-5-6": 192_000,
+  } satisfies Record<SupportedModel, number>,
+
+  /**
+   * How much text one token holds, to estimate a request's size without asking
+   * the provider. Each provider cuts text into tokens its own way.
+   *
+   * This is an estimation; the evals are responsible for fixing it. Measured on
+   * 44 steps of tool results from our own documents: 3.09 from what Claude Opus
+   * 5.5 reported, and 4.64 from o200k, OpenAI's public tokenizer. The
+   * providers' own rough figures are 2.5 for Claude and 4 for OpenAI:
+   * https://platform.claude.com/docs/en/about-claude/models/overview
+   * https://developers.openai.com/api/docs/concepts
+   *
+   * Whole Claude requests over 8,000 tokens came out within 11% of the reported
+   * size. OpenAI is checked on only three small GPT-5.6 steps, none on GPT-6.
+   * `bun run context` shows both sizes for each step.
+   */
+  charactersPerToken: {
+    anthropic: 3,
+    openai: 4.6,
+  } satisfies Record<LlmProvider, number>,
+
+  // Research
+
+  /**
+   * Tool steps before an answer is forced. High on purpose, to see how many
+   * questions need: so far 3 is typical and 7 the most. Later: the 95th
+   * percentile plus headroom. The system prompt states it, so changing it
+   * makes old conversations lose their cache.
+   */
+  maxToolSteps: 32,
+
+  /**
+   * Chunks one step's searches return in total, however many searches it
+   * makes: about 8,000 tokens of text at most, with 512-token chunks.
+   */
+  searchChunksPerStep: 16,
+
+  /**
+   * The most one `read_document`, `find_documents` or `list_folder` call
+   * returns, footer included. `semantic_search` has no cap of its own:
+   * `searchChunksPerStep` bounds it. Try 16,000 first if the evals show the
+   * model paging through documents.
+   */
+  maxToolOutputCharacters: 8_000,
+
+  // Indexing
+
+  /**
+   * Chunk size for new data sources, from 64 to 2,048 (the table's check).
+   * Existing ones keep their own, and need a `rechunk` to change. A baseline,
+   * not measured yet.
+   */
+  defaultChunkTokens: 512,
+} as const;

@@ -5,7 +5,7 @@
 //
 // First the size of the request the next question would build on, question by
 // question; then what each past model call was expected to hold and what the
-// provider reported. The budget comes from ANSWER_CONTEXT_BUDGET.
+// provider reported. The budget and the sizes are in the answer model's tokens.
 import {
   estimateRequest,
   estimateTokens,
@@ -16,7 +16,9 @@ import {
   type StepUsage,
 } from "@/server/answers";
 import { getDb } from "@/server/db";
-import { answerContextBudget } from "@/server/env";
+import { answerModelSpec } from "@/server/env";
+import { KNOBS } from "@/server/knobs";
+import { llmClientFor, type LlmProvider } from "@/server/llm";
 
 const uid = Bun.argv[2];
 if (Bun.argv.length !== 3 || !uid) {
@@ -24,9 +26,14 @@ if (Bun.argv.length !== 3 || !uid) {
   process.exit(2);
 }
 
-let budget: number;
+// ANSWER_MODEL can name a model that has no budget yet.
+const budgets: Record<string, number | undefined> = KNOBS.contextBudgetTokens;
+
+let model: string;
+let provider: LlmProvider;
 try {
-  budget = answerContextBudget(process.env.ANSWER_CONTEXT_BUDGET);
+  model = answerModelSpec(process.env.ANSWER_MODEL);
+  provider = llmClientFor(model).provider;
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
@@ -42,11 +49,14 @@ try {
     const exchanges = await loadReplayRows(conversation.id);
     const usage = await loadStepUsage(conversation.id);
 
-    const tokens = estimateRequest(exchanges);
-    const share = Math.round((tokens / budget) * 100);
+    const tokens = estimateRequest(exchanges, provider);
+    const nextRequest = `next request about ${count(tokens)} tokens`;
+    const budget = budgets[model];
 
     console.log(
-      `Budget ${count(budget)} · next request about ${count(tokens)} tokens (${share}%)\n`,
+      budget === undefined
+        ? `No budget for ${model} · ${nextRequest}\n`
+        : `Budget ${count(budget)} · ${nextRequest} (${Math.round((tokens / budget) * 100)}%)\n`,
     );
 
     printTable(
@@ -63,7 +73,7 @@ try {
 function exchangeRow(exchange: ReplayExchange, index: number): string[] {
   const calls = exchange.steps.flatMap((step) => step.toolCalls);
   const resultTokens = calls.reduce(
-    (total, call) => total + estimateTokens(call.output ?? ""),
+    (total, call) => total + estimateTokens(call.output ?? "", provider),
     0,
   );
 

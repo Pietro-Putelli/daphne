@@ -1,7 +1,8 @@
 import { findLatestRevision, loadDocumentText } from "@/server/documents";
+import { KNOBS } from "@/server/knobs";
 import { refsExhausted } from "../citations";
 import { formatId, parseId, type ParsedId } from "../ids";
-import { documentOpenTag, fitLines, maxToolOutputCharacters } from "./format";
+import { documentOpenTag, fitLines } from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -13,7 +14,7 @@ import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
 
 // Reads a document's latest revision from its processed copy: the text its
 // chunks were cut from. Every result, footer included, fits in
-// `maxToolOutputCharacters`; a longer document is read in slices with
+// `KNOBS.maxToolOutputCharacters`; a longer document is read in slices with
 // `offset`.
 
 const maxGrepCharacters = 200;
@@ -150,7 +151,7 @@ function readSlice({
   // Room for the slice once the tag and the longest possible footer fit.
   const longestFooter = `[Characters ${length}–${length} of ${length}. Continue with offset ${length}.]`;
   const room =
-    maxToolOutputCharacters -
+    KNOBS.maxToolOutputCharacters -
     `${openTag}\n\n</document>\n${longestFooter}`.length;
 
   let end = Math.min(length, offset + room);

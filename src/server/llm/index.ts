@@ -8,6 +8,7 @@ export {
   type LlmErrorKind,
   type LlmMessage,
   type LlmPart,
+  type LlmProvider,
   type LlmStop,
   type LlmTool,
   type LlmToolResult,
@@ -15,8 +16,8 @@ export {
   type LlmTurnRequest,
 } from "./types";
 
-// One entry per adapter in `providers/`. Adding a provider is one file there
-// and one line here.
+// One entry per adapter in `providers/`. Adding a provider is one file there,
+// one line here, and its name in `LlmProvider`.
 const clientFactories: Record<string, (model: string) => LlmClient> = {
   anthropic: (model) => new AnthropicClient(model),
   openai: (model) => new OpenAiClient(model),
@@ -24,8 +25,8 @@ const clientFactories: Record<string, (model: string) => LlmClient> = {
 
 /**
  * The client for a model spec `<provider>:<model>`, such as
- * `anthropic:claude-opus-5-5`. The model name is passed to the provider
- * unchanged, so a model the provider doesn't know fails on the first call.
+ * `openai:gpt-6.2-sol`. The model name is passed to the provider unchanged, so
+ * a model the provider doesn't know fails on the first call.
  */
 export function llmClientFor(spec: string): LlmClient {
   const separator = spec.indexOf(":");

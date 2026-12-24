@@ -1,3 +1,5 @@
+import { KNOBS } from "./knobs";
+
 export function databaseUrl(value: string | undefined): string {
   const url = value ? URL.parse(value) : null;
   if (!url?.hostname || !["postgres:", "postgresql:"].includes(url.protocol)) {
@@ -50,34 +52,20 @@ export function openAiApiKey(value: string | undefined): string {
 }
 
 /**
- * The model that answers questions, as `<provider>:<model>`. Whether the
- * provider exists is checked by `llmClientFor`, which knows the adapters.
+ * The model that answers questions, as `<provider>:<model>`:
+ * `KNOBS.answerModel` unless ANSWER_MODEL names another, to try a model before
+ * supporting it. Whether the provider exists is checked by `llmClientFor`,
+ * which knows the adapters.
  */
 export function answerModelSpec(value: string | undefined): string {
-  if (value === undefined || value === "") return "anthropic:claude-opus-5-5";
+  if (value === undefined || value === "") return KNOBS.answerModel;
 
   if (!/^[a-z][a-z0-9-]*:[A-Za-z0-9._-]+$/.test(value)) {
     throw new Error(
-      "ANSWER_MODEL must be <provider>:<model>, e.g. anthropic:claude-opus-5-5.",
+      `ANSWER_MODEL must be <provider>:<model>, e.g. ${KNOBS.answerModel}.`,
     );
   }
   return value;
-}
-
-/**
- * The size, in tokens, to keep an answer's requests under; 100,000 unless
- * ANSWER_CONTEXT_BUDGET says otherwise.
- */
-export function answerContextBudget(value: string | undefined): number {
-  if (value === undefined || value === "") return 100_000;
-
-  const budget = Number(value);
-  if (!Number.isInteger(budget) || budget < 2_000 || budget > 500_000) {
-    throw new Error(
-      "ANSWER_CONTEXT_BUDGET must be a whole number from 2000 to 500000.",
-    );
-  }
-  return budget;
 }
 
 /** Files ingest processes at once; 4 unless INGEST_CONCURRENCY says otherwise. */

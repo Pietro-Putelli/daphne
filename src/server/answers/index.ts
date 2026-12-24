@@ -40,7 +40,7 @@ export {
   type AnswerOutcome,
   type AnswerUsage,
 } from "./loop";
-export { answerSystemPrompt, maxToolSteps } from "./prompt";
+export { answerSystemPrompt } from "./prompt";
 export { estimateRequest, estimateTokens } from "./context";
 export { renderMessages } from "./replay";
 export {
