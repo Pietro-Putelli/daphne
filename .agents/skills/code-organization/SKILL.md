@@ -56,7 +56,7 @@ Middleware takes a function or object and returns the same type with one behavio
 - **Where:** wrap tools in the `answerTools` list. Wrap model calls around the `LlmClient` that `llmClientFor` returns.
 - **Don't use it** for these:
   - Access checks. They stay in the tools and their SQL, where no one can forget the wrapper.
-  - Rules about the whole answer, such as a step or cost limit. They belong in `runSteps`.
+  - Rules about the whole answer, such as a step or cost limit. They belong in the loop: `runSteps`, or `fitContext`, which decides when the model must answer.
   - Changes to messages or tool results on their way to the model. The stored rows must be exactly what the model saw (`docs/agentic-rag.md`).
 - **Keep it plain.** Compose functions directly, as in `withTracing(withTimeout(tool, toolTimeoutMs))`. Don't build a `middleware: []` framework. Add each one only for a present need.
 

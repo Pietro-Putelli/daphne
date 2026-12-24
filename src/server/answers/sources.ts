@@ -59,9 +59,9 @@ export type Citation = {
 /**
  * Saves the refs an answer cites, in order, each linked to its source when
  * the model could have seen it: a source from this answer's tool calls or
- * from an earlier succeeded answer, the ones replay sends back. A ref from a
- * failed or cancelled answer, an invented ref or a malformed one is saved
- * with no source: the gaps the evaluations count.
+ * from an earlier succeeded answer, even one that a summary now replaces. A
+ * ref from a failed or cancelled answer, an invented ref or a malformed one is
+ * saved with no source: the gaps the evaluations count.
  *
  * Runs inside the transaction that marks the answer succeeded.
  */
@@ -92,9 +92,9 @@ export async function resolveCitations(
 
 /**
  * Keeps the sources the model could have seen while writing the answer
- * `messageId`: that answer's own, and those of succeeded answers, the ones
- * replay sends back. For a query that joins each source to the `messages` row
- * of its tool call. Null: no answer is being written.
+ * `messageId`: that answer's own, and those of succeeded answers, even ones
+ * that a summary now replaces. For a query that joins each source to the
+ * `messages` row of its tool call. Null: no answer is being written.
  */
 function modelCouldSee(messageId: MessageId | null) {
   return getDb()`

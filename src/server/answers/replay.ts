@@ -15,7 +15,7 @@ import type { ReplayStep } from "./steps";
  * changes and the provider drops its cache and the model's earlier thinking,
  * with no error. So an edit is decided and saved before this runs, never here.
  * Data source names are the one input from outside the rows: renaming a data
- * source changes earlier questions too, which only costs that cache.
+ * source changes earlier questions too, which costs the cache and thinking once.
  */
 export function renderMessages(
   { exchanges, edit, citedSources }: ConversationContext,

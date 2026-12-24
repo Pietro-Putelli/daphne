@@ -169,9 +169,9 @@ type AnswerRun = {
 /**
  * Each step may call tools, until `fitContext` says the model must answer:
  * after `KNOBS.maxToolSteps` steps, or when the request is over the context
- * budget and nothing more can be cleared. That forced last step still sends
- * the tools, so the prompt stays the same and cached, but with tool choice
- * "none" and a note asking for the answer.
+ * budget and clearing old results would not free enough. That forced last step
+ * still sends the tools, so the prompt stays the same and cached, but with tool
+ * choice "none" and a note asking for the answer.
  *
  * A request can still be too long for the provider, since its size is only
  * estimated. Then the context is shrunk as far as it goes and the step runs

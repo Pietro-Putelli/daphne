@@ -64,9 +64,10 @@ export const KNOBS = {
   clearAboveBudgetShare: 2 / 3,
 
   /**
-   * The share of the budget that making room never touches: the newest text.
+   * The share of the budget that making room keeps as it is: the newest text.
    * A clear keeps this much of the tool results. A summary keeps this much of
-   * the questions, with their answers and results.
+   * the questions, with their answers and results. Only a request the provider
+   * rejected as too long keeps less (see `shrinkContext`).
    *
    * Higher keeps more evidence at hand for follow-ups. Lower removes more at
    * once, so the next time comes later; each time costs the cache and the
@@ -117,16 +118,17 @@ export const KNOBS = {
 
   /**
    * Tool steps before an answer is forced, unless the context budget forces it
-   * sooner. High on purpose, to see how many questions need: so far 3 is
-   * typical and 7 the most. Later: the 95th percentile plus headroom. The
+   * sooner. High on purpose, to see how many questions need: so far 1 is
+   * typical and 6 the most. Later: the 95th percentile plus headroom. The
    * system prompt states it, so changing it makes old conversations lose their
    * cache.
    */
   maxToolSteps: 32,
 
   /**
-   * Chunks one step's searches return in total, however many searches it
-   * makes: about 8,000 tokens of text at most, with 512-token chunks.
+   * Chunks one step's searches share: about 8,000 tokens of text, with
+   * 512-token chunks. Each search gets an equal part, rounded up, so several
+   * can return more in total: 3 searches get 6 each, 18 in all.
    */
   searchChunksPerStep: 16,
 

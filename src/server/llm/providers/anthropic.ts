@@ -101,8 +101,8 @@ export class AnthropicClient implements LlmClient {
 /**
  * Replay leaves out the thinking it knows is stale, so a drop means that
  * something else changed earlier in the conversation: the system prompt, the
- * tools, or a bug in replay. The answer goes on without that thinking, so
- * only this line shows it.
+ * tools, a data source's name, or a bug in replay. The answer goes on without
+ * that thinking, so only this line shows it.
  */
 function logDroppedThinking(message: Anthropic.Beta.BetaMessage) {
   const dropped = (message.input_transformations ?? []).filter(
