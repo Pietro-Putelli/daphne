@@ -34,7 +34,7 @@ export const readDocumentTool: AnswerTool = {
       properties: {
         id: {
           type: "string",
-          description: 'The document id, e.g. "ops/runbooks/failover.md".',
+          description: 'The document id, e.g. "handbook/travel/expenses.md".',
         },
         offset: {
           type: "integer",

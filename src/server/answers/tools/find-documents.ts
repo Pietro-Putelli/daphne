@@ -32,7 +32,7 @@ export const findDocumentsTool: AnswerTool = {
         under: {
           type: "string",
           description:
-            'Only documents below this folder or data source, e.g. "ops/runbooks/" or "ops/".',
+            'Only documents below this folder or data source, e.g. "handbook/travel/" or "handbook/".',
         },
         tags: {
           type: "array",

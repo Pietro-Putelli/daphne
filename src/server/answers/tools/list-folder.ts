@@ -19,7 +19,7 @@ export const listFolderTool: AnswerTool = {
         folder: {
           type: "string",
           description:
-            'A folder or data source root, e.g. "ops/runbooks/" or "ops/".',
+            'A folder or data source root, e.g. "handbook/travel/" or "handbook/".',
         },
         after: {
           type: "string",

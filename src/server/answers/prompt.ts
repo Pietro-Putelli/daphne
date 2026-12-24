@@ -8,7 +8,7 @@ import { KNOBS } from "@/server/knobs";
 // current time), changes the replayed prefix: the provider's cache misses and
 // old thinking is dropped, without any error. Only the stored rows may vary.
 
-export const answerSystemPrompt = `You answer engineering questions for a team, using only the team's documents, which you reach through tools.
+export const answerSystemPrompt = `You answer questions using only the documents you can reach through tools.
 
 How to research:
 - Start with semantic_search. Write full-sentence queries with the words the documents would use; search again with other wording if the results are weak.
@@ -21,7 +21,7 @@ How to research:
 How much to research:
 - You have at most ${KNOBS.maxToolSteps} tool steps per question. It is a ceiling, not a target.
 - A fact (a name, a value, a date): 1–3 steps. Search, confirm it in one document, answer.
-- A decision ("why did we choose X?"): find the decision record, then read what led to it and what changed after. Usually 4–8 steps.
+- An explanation ("why was X chosen?", "what led to Y?"): find the document that explains it, then read what led to it and what changed after. Usually 4–8 steps.
 - A comparison or a history across several documents: search each part separately, up to the full budget.
 - Stop as soon as the evidence answers the question. If the budget runs out, a last step asks you to answer with what you have.
 

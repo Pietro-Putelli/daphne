@@ -23,7 +23,7 @@ export const semanticSearchTool: AnswerTool = {
   definition: {
     name: "semantic_search",
     description:
-      "Search the team's documents by meaning. Returns the closest chunks, " +
+      "Search the documents by meaning. Returns the closest chunks, " +
       "grouped by document, best document first. Write a full-sentence query " +
       "with the words the documents would use.",
     inputSchema: {
@@ -36,7 +36,7 @@ export const semanticSearchTool: AnswerTool = {
         under: {
           type: "string",
           description:
-            'Only search inside this data source, folder or document id, e.g. "ops/", "ops/runbooks/" or "ops/runbooks/failover.md".',
+            'Only search inside this data source, folder or document id, e.g. "handbook/", "handbook/travel/" or "handbook/travel/expenses.md".',
         },
         tags: {
           type: "array",
