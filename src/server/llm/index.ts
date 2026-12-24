@@ -1,6 +1,6 @@
 import { AnthropicClient } from "./providers/anthropic";
 import { OpenAiClient } from "./providers/openai";
-import type { LlmClient } from "./types";
+import type { LlmClient, LlmProvider } from "./types";
 
 export {
   LlmError,
@@ -19,7 +19,7 @@ export {
 
 // One entry per adapter in `providers/`. Adding a provider is one file there,
 // one line here, and its name in `LlmProvider`.
-const clientFactories: Record<string, (model: string) => LlmClient> = {
+const clientFactories: Record<LlmProvider, (model: string) => LlmClient> = {
   anthropic: (model) => new AnthropicClient(model),
   openai: (model) => new OpenAiClient(model),
 };
@@ -30,20 +30,30 @@ const clientFactories: Record<string, (model: string) => LlmClient> = {
  * a model the provider doesn't know fails on the first call.
  */
 export function llmClientFor(spec: string): LlmClient {
+  const { provider, model } = parseModelSpec(spec);
+  return clientFactories[provider](model);
+}
+
+/** Splits a model spec. Needs no API key, unlike creating its client. */
+export function parseModelSpec(spec: string): {
+  provider: LlmProvider;
+  model: string;
+} {
   const separator = spec.indexOf(":");
-  const providerName = separator === -1 ? spec : spec.slice(0, separator);
+  const provider = separator === -1 ? spec : spec.slice(0, separator);
   const model = separator === -1 ? "" : spec.slice(separator + 1);
 
-  const createClient = Object.hasOwn(clientFactories, providerName)
-    ? clientFactories[providerName]
-    : undefined;
-  if (!createClient) {
+  if (!isProvider(provider)) {
     const supported = Object.keys(clientFactories).join(", ");
     throw new Error(
-      `Unknown model provider "${providerName}". Supported: ${supported}.`,
+      `Unknown model provider "${provider}". Supported: ${supported}.`,
     );
   }
   if (model === "") throw new Error(`"${spec}" names no model.`);
 
-  return createClient(model);
+  return { provider, model };
+}
+
+function isProvider(name: string): name is LlmProvider {
+  return Object.hasOwn(clientFactories, name);
 }

@@ -27,7 +27,7 @@ import {
 } from "@/server/answers";
 import { getDb } from "@/server/db";
 import { KNOBS } from "@/server/knobs";
-import { llmClientFor, type LlmProvider } from "@/server/llm";
+import { parseModelSpec } from "@/server/llm";
 
 const uid = Bun.argv[2];
 if (Bun.argv.length !== 3 || !uid) {
@@ -35,13 +35,7 @@ if (Bun.argv.length !== 3 || !uid) {
   process.exit(2);
 }
 
-let provider: LlmProvider;
-try {
-  provider = llmClientFor(KNOBS.answerModel).provider;
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-}
+const { provider } = parseModelSpec(KNOBS.answerModel);
 
 try {
   const conversation = await findConversation(uid);
@@ -70,6 +64,7 @@ try {
       console.log();
     }
     printSteps(usage, exchanges);
+    printLegend({ exchanges, edits, usage });
   }
 } finally {
   await getDb().close();
@@ -83,8 +78,8 @@ function printBudget(tokens: number, limits: ContextLimits) {
   );
 }
 
-/** The next request shows a summary instead of this exchange. */
-function isSummarized(
+/** The next request shows a summary, or a plain list, instead of it. */
+function isReplaced(
   { messageId }: ReplayExchange,
   edit: ContextEdit | null,
 ): boolean {
@@ -102,8 +97,8 @@ function exchangeRow(
     shorten(exchange.question),
     `${exchange.steps.length}`,
   ];
-  if (isSummarized(exchange, edit)) {
-    return [...start, "0", "summarized"];
+  if (isReplaced(exchange, edit)) {
+    return [...start, "0", "replaced"];
   }
 
   const calls = exchange.steps.flatMap((step) => step.toolCalls);
@@ -142,7 +137,10 @@ function printEdits(edits: ContextEdit[], exchanges: ReplayExchange[]) {
         : "-",
     ];
   });
-  printTable(["room made at answer", "step", "cleared", "summarized"], rows);
+  printTable(
+    ["room made at answer", "step", "results cleared", "questions replaced"],
+    rows,
+  );
 }
 
 /** Each succeeded answer's number in the first table. */
@@ -163,8 +161,20 @@ function printSteps(usage: StepUsage[], exchanges: ReplayExchange[]) {
     measured ? count(measured.cachedInputTokens) : "-",
   ]);
   printTable(["answer", "step", "estimated", "reported", "cached"], rows);
+}
 
-  if (usage.some(({ messageId }) => !answerNumbers.has(messageId))) {
+function printLegend({
+  exchanges,
+  edits,
+  usage,
+}: {
+  exchanges: ReplayExchange[];
+  edits: ContextEdit[];
+  usage: StepUsage[];
+}) {
+  const answerNumbers = numberAnswers(exchanges);
+
+  if ([...edits, ...usage].some((row) => !answerNumbers.has(row.messageId))) {
     console.log("\nAnswer -: did not succeed, so later requests leave it out.");
   }
   if (usage.some(({ measured }) => measured === null)) {

@@ -43,6 +43,12 @@ try {
       messages,
     };
     console.log(JSON.stringify(request, null, 2));
+
+    if (messages.length === 0 && context.edit?.summary) {
+      console.error(
+        `No messages: a summary replaces every question, and the next question will start with it:\n\n${context.edit.summary.text}`,
+      );
+    }
   }
 } finally {
   await getDb().close();
