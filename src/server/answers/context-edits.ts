@@ -1,11 +1,11 @@
 import { getDb, parseInteger, parseText } from "@/server/db";
 import { parseCitedRefs } from "./citations";
-import { refLine } from "./context";
 import {
   parseMessageId,
   type ConversationId,
   type MessageId,
 } from "./conversations";
+import { refLine } from "./prompt";
 import { loadCitedSources } from "./sources";
 import { parseToolCallId, type ToolCallId } from "./steps";
 

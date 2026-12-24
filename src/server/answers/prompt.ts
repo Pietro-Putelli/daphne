@@ -1,4 +1,5 @@
 import { KNOBS } from "@/server/knobs";
+import type { RefSource } from "./sources";
 
 // The fixed text of every answer request: the system prompt, how each
 // question is framed, and the note that forces the last step to answer.
@@ -60,6 +61,11 @@ The earliest questions of this conversation were replaced by this summary.
 
 ${text}${passagesPart}
 </conversation_summary>`;
+}
+
+/** A ref and the document it points to, on one line, without its text. */
+export function refLine({ ref, id, title }: RefSource): string {
+  return `${ref} | ${id} | ${title.replace(/\s+/g, " ").trim()}`;
 }
 
 /**

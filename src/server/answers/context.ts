@@ -2,7 +2,7 @@ import { KNOBS, type SupportedModel } from "@/server/knobs";
 import type { LlmProvider } from "@/server/llm";
 import type { ContextEdits } from "./context-edits";
 import type { MessageId } from "./conversations";
-import { answerSystemPrompt, summaryBlock } from "./prompt";
+import { answerSystemPrompt, refLine, summaryBlock } from "./prompt";
 import type {
   ReplayExchange,
   ReplayStep,
@@ -186,15 +186,6 @@ function clearedNote(
     ...sources.map(refLine),
     ...(footer === "" ? [] : [footer]),
   ].join("\n");
-}
-
-/** A ref and the document it points to, on one line, without its text. */
-export function refLine({
-  ref,
-  id,
-  title,
-}: ReplayToolCall["sources"][number]): string {
-  return `${ref} | ${id} | ${title.replace(/\s+/g, " ").trim()}`;
 }
 
 /**

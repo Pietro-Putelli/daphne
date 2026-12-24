@@ -13,6 +13,7 @@ import {
   type ConversationId,
   type MessageId,
 } from "./conversations";
+import type { RefSource } from "./sources";
 import type { ToolSource } from "./tools";
 
 // The steps of an agent message, as the model produced them, and its tool
@@ -202,12 +203,7 @@ export type ReplayToolCall = {
   /** Null while the call is running, or if its run died. */
   output: string | null;
   /** What each ref in `output` points to, in the order shown. */
-  sources: {
-    ref: string;
-    /** `<data source>/<path>`, as in the block's tag. */
-    id: string;
-    title: string;
-  }[];
+  sources: RefSource[];
 };
 
 /**

@@ -37,6 +37,14 @@ export async function allocatedRefCount(
   return parseInteger(row.count);
 }
 
+/** A ref and the document it points to, without its text. */
+export type RefSource = {
+  ref: string;
+  /** `<data source>/<path>`, as in the block's tag. */
+  id: string;
+  title: string;
+};
+
 /** A ref an answer cites, and what it points to. */
 export type Citation = {
   ref: string;
@@ -158,7 +166,7 @@ export async function loadCitedSources({
   conversationId: ConversationId;
   refs: string[];
   throughMessageId: MessageId;
-}): Promise<{ ref: string; id: string; title: string }[]> {
+}): Promise<RefSource[]> {
   if (refs.length === 0) {
     return [];
   }
