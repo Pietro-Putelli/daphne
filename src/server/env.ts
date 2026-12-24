@@ -1,5 +1,3 @@
-import { KNOBS } from "./knobs";
-
 export function databaseUrl(value: string | undefined): string {
   const url = value ? URL.parse(value) : null;
   if (!url?.hostname || !["postgres:", "postgresql:"].includes(url.protocol)) {
@@ -47,23 +45,6 @@ export function qdrantApiKey(value: string | undefined): string | undefined {
 export function openAiApiKey(value: string | undefined): string {
   if (!value || /\s/.test(value)) {
     throw new Error("OPENAI_API_KEY must be an OpenAI API key.");
-  }
-  return value;
-}
-
-/**
- * The model that answers questions, as `<provider>:<model>`:
- * `KNOBS.answerModel` unless ANSWER_MODEL names another, to try a model before
- * supporting it. Whether the provider exists is checked by `llmClientFor`,
- * which knows the adapters.
- */
-export function answerModelSpec(value: string | undefined): string {
-  if (value === undefined || value === "") return KNOBS.answerModel;
-
-  if (!/^[a-z][a-z0-9-]*:[A-Za-z0-9._-]+$/.test(value)) {
-    throw new Error(
-      `ANSWER_MODEL must be <provider>:<model>, e.g. ${KNOBS.answerModel}.`,
-    );
   }
   return value;
 }

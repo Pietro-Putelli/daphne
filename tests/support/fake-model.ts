@@ -1,7 +1,7 @@
 import { spyOn } from "bun:test";
 import type { LlmTurn, LlmTurnRequest } from "@/server/llm";
+import { AnthropicClient } from "@/server/llm/providers/anthropic";
 import { OpenAiClient } from "@/server/llm/providers/openai";
-import { setEnv } from "./env";
 
 /**
  * One turn of the script: fixed, or built from what the model was just sent,
@@ -16,28 +16,28 @@ export type ScriptedTurn = LlmTurn | ((request: LlmTurnRequest) => LlmTurn);
  * client asks for.
  *
  * `script` sets the next turns, one per model call, dropping any left from
- * before; a call beyond them throws, which fails the answer. `takeRequests` returns what the model was
- * sent since its last call. `restore` puts the real client and
- * `ANSWER_MODEL` back.
+ * before; a call beyond them throws, which fails the answer. `takeRequests`
+ * returns what the model was sent since its last call. `restore` puts the real
+ * clients back.
+ *
+ * Every provider is replaced, so the tests hold whichever model `KNOBS` names.
  */
 export function fakeModel(): {
   script(...turns: ScriptedTurn[]): void;
   takeRequests(): LlmTurnRequest[];
   restore(): void;
 } {
-  const originalModel = process.env.ANSWER_MODEL;
-  setEnv("ANSWER_MODEL", "openai:scripted");
-
   let queued: ScriptedTurn[] = [];
   let requests: LlmTurnRequest[] = [];
-  const runTurn = spyOn(OpenAiClient.prototype, "runTurn").mockImplementation(
-    async (request) => {
-      requests.push(request);
+  const runTurn = async (request: LlmTurnRequest) => {
+    requests.push(request);
 
-      const turn = queued.shift();
-      if (!turn) throw new Error("The model was called beyond its script.");
-      return typeof turn === "function" ? turn(request) : turn;
-    },
+    const turn = queued.shift();
+    if (!turn) throw new Error("The model was called beyond its script.");
+    return typeof turn === "function" ? turn(request) : turn;
+  };
+  const spies = [AnthropicClient, OpenAiClient].map((client) =>
+    spyOn(client.prototype, "runTurn").mockImplementation(runTurn),
   );
 
   return {
@@ -51,8 +51,7 @@ export function fakeModel(): {
       return taken;
     },
     restore() {
-      runTurn.mockRestore();
-      setEnv("ANSWER_MODEL", originalModel);
+      for (const spy of spies) spy.mockRestore();
     },
   };
 }

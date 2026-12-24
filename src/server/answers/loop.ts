@@ -1,6 +1,5 @@
-import { answerModelSpec } from "@/server/env";
 import type { DataSource } from "@/server/documents";
-import { KNOBS } from "@/server/knobs";
+import { KNOBS, type SupportedModel } from "@/server/knobs";
 import {
   LlmError,
   llmClientFor,
@@ -89,11 +88,13 @@ export function questionError(question: string): string | null {
 export async function answerQuestion({
   conversation,
   question,
+  model = KNOBS.answerModel,
   signal,
   onEvent,
 }: {
   conversation: Conversation;
   question: string;
+  model?: SupportedModel;
   signal?: AbortSignal;
   onEvent?: (event: AnswerEvent) => void;
 }): Promise<AnswerOutcome> {
@@ -103,7 +104,7 @@ export async function answerQuestion({
   // Configuration errors, with messages of our own.
   let client: LlmClient;
   try {
-    client = llmClientFor(answerModelSpec(process.env.ANSWER_MODEL));
+    client = llmClientFor(model);
   } catch (error) {
     return { kind: "invalid", reason: errorMessage(error) };
   }

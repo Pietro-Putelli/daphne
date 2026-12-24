@@ -6,6 +6,7 @@ import {
 } from "@/server/answers";
 import { getDb } from "@/server/db";
 import type { DataSource } from "@/server/documents";
+import type { SupportedModel } from "@/server/knobs";
 import { setEnv } from "../../support/env";
 import {
   createScratchDataSource,
@@ -18,9 +19,12 @@ import {
 // ends it.
 
 /** The start of each provider's stream, up to the first words of an answer. */
-const providers = [
+const providers: {
+  model: SupportedModel;
+  events: { type: string; [field: string]: unknown }[];
+}[] = [
   {
-    model: "anthropic:claude-test",
+    model: "anthropic:claude-opus-5-6",
     events: [
       {
         type: "message_start",
@@ -28,7 +32,7 @@ const providers = [
           id: "msg_1",
           type: "message",
           role: "assistant",
-          model: "claude-test",
+          model: "claude-opus-5-6",
           content: [],
           stop_reason: null,
           stop_sequence: null,
@@ -48,7 +52,7 @@ const providers = [
     ],
   },
   {
-    model: "openai:gpt-test",
+    model: "openai:gpt-6.2-sol",
     events: [
       {
         type: "response.created",
@@ -57,7 +61,7 @@ const providers = [
           id: "resp_1",
           object: "response",
           status: "in_progress",
-          model: "gpt-test",
+          model: "gpt-6.2-sol",
           output: [],
         },
       },
@@ -134,7 +138,6 @@ beforeAll(async () => {
   replaceEnv("ANTHROPIC_API_KEY", "sk-fake-for-tests");
   replaceEnv("OPENAI_BASE_URL", `${server.url.origin}/v1`);
   replaceEnv("OPENAI_API_KEY", "sk-fake-for-tests");
-  replaceEnv("ANSWER_MODEL", "");
 
   ops = await createScratchDataSource("ops");
 });
@@ -148,7 +151,6 @@ afterAll(async () => {
 test.each(providers)(
   "cancelling while $model writes closes its request and saves no answer",
   async (provider) => {
-    setEnv("ANSWER_MODEL", provider.model);
     events = provider.events;
     requestsReceived = 0;
     const connectionClosed = new Promise<void>((resolve) => {
@@ -160,6 +162,7 @@ test.each(providers)(
     const outcome = await answerQuestion({
       conversation: await createConversation([ops.id]),
       question: "Which replica do we promote?",
+      model: provider.model,
       signal: controller.signal,
       onEvent: (event) => {
         received.push(event);

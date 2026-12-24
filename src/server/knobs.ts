@@ -5,7 +5,7 @@ import type { LlmProvider } from "@/server/llm";
 
 /**
  * The models Daphne can answer with, as `<provider>:<model>`: the newest of
- * each family. Before adding one, run `bun run llm --tool-test` with it.
+ * each family. Before adding one, run `bun run llm --tool-test --model` with it.
  */
 export const supportedModels = [
   "openai:gpt-6.3-astra",

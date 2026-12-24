@@ -16,7 +16,6 @@ import {
   type StepUsage,
 } from "@/server/answers";
 import { getDb } from "@/server/db";
-import { answerModelSpec } from "@/server/env";
 import { KNOBS } from "@/server/knobs";
 import { llmClientFor, type LlmProvider } from "@/server/llm";
 
@@ -26,14 +25,9 @@ if (Bun.argv.length !== 3 || !uid) {
   process.exit(2);
 }
 
-// ANSWER_MODEL can name a model that has no budget yet.
-const budgets: Record<string, number | undefined> = KNOBS.contextBudgetTokens;
-
-let model: string;
 let provider: LlmProvider;
 try {
-  model = answerModelSpec(process.env.ANSWER_MODEL);
-  provider = llmClientFor(model).provider;
+  provider = llmClientFor(KNOBS.answerModel).provider;
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
@@ -50,13 +44,11 @@ try {
     const usage = await loadStepUsage(conversation.id);
 
     const tokens = estimateRequest(exchanges, provider);
-    const nextRequest = `next request about ${count(tokens)} tokens`;
-    const budget = budgets[model];
+    const budget = KNOBS.contextBudgetTokens[KNOBS.answerModel];
+    const percent = Math.round((tokens / budget) * 100);
 
     console.log(
-      budget === undefined
-        ? `No budget for ${model} · ${nextRequest}\n`
-        : `Budget ${count(budget)} · ${nextRequest} (${Math.round((tokens / budget) * 100)}%)\n`,
+      `Budget ${count(budget)} · next request about ${count(tokens)} tokens (${percent}%)\n`,
     );
 
     printTable(

@@ -6,10 +6,11 @@
 //                              second replays the first turn's parts and the
 //                              tool result, as the answer loop will
 //
-// The model is `KNOBS.answerModel`, unless ANSWER_MODEL names another.
+// The model is `KNOBS.answerModel`, unless `--model <provider>:<model>` names
+// another: any model, to check one before adding it to `supportedModels`.
 // Ctrl-C cancels the request.
 import { parseArgs } from "node:util";
-import { answerModelSpec } from "@/server/env";
+import { KNOBS } from "@/server/knobs";
 import {
   llmClientFor,
   type LlmClient,
@@ -20,19 +21,24 @@ import {
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),
-  options: { "tool-test": { type: "boolean" } },
+  options: {
+    "tool-test": { type: "boolean" },
+    model: { type: "string", default: KNOBS.answerModel },
+  },
   allowPositionals: true,
 });
 
 const isToolTest = values["tool-test"] === true;
 if (isToolTest === (positionals.length === 1)) {
-  console.error('Usage: bun run llm "<prompt>" | bun run llm --tool-test');
+  console.error(
+    'Usage: bun run llm ("<prompt>" | --tool-test) [--model <provider>:<model>]',
+  );
   process.exit(1);
 }
 
 let client: LlmClient;
 try {
-  client = llmClientFor(answerModelSpec(process.env.ANSWER_MODEL));
+  client = llmClientFor(values.model);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);

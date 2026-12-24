@@ -23,7 +23,7 @@ import {
   listDataSources,
   type DataSource,
 } from "@/server/documents";
-import { answerModelSpec } from "@/server/env";
+import { KNOBS } from "@/server/knobs";
 import { readingView } from "./answer-view";
 
 const { values } = parseArgs({
@@ -48,7 +48,7 @@ async function chat() {
   console.log(
     styleText(
       "dim",
-      `Asking ${dataSources.map((dataSource) => dataSource.name).join(", ")} with ${answerModelSpec(process.env.ANSWER_MODEL)}. Ctrl-C cancels an answer; Ctrl-C or Ctrl-D at an empty prompt quits.\n`,
+      `Asking ${dataSources.map((dataSource) => dataSource.name).join(", ")} with ${KNOBS.answerModel}. Ctrl-C cancels an answer; Ctrl-C or Ctrl-D at an empty prompt quits.\n`,
     ),
   );
 
