@@ -104,9 +104,9 @@ export const KNOBS = {
    * https://platform.claude.com/docs/en/about-claude/models/overview
    * https://developers.openai.com/api/docs/concepts
    *
-   * Whole Claude requests over 8,000 tokens came out within 11% of the reported
-   * size. OpenAI is checked on only three small GPT-5.6 steps, none on GPT-6.
-   * `bun run context` shows both sizes for each step.
+   * Whole requests over 8,000 tokens, against the size the provider reported:
+   * Claude from 17% under to 8% over (23 steps), GPT-6.2 Sol from 6% under to
+   * 10% over (40 steps). `bun run context` shows both sizes for each step.
    */
   charactersPerToken: {
     anthropic: 3,
