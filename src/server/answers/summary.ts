@@ -100,7 +100,8 @@ const maxEarlierCharacters = 10_000;
  * It keeps what was asked but not what was answered.
  *
  * Its size is bounded however often it happens in a conversation. A long
- * earlier summary loses its end, since it starts with what the user is doing.
+ * earlier summary loses its middle: it starts with what the user is doing and
+ * ends with the newest questions.
  */
 export function listQuestions(
   earlierSummary: string | null,
@@ -117,5 +118,12 @@ export function listQuestions(
   ].join("\n");
   return earlierSummary === null
     ? list
-    : `${earlierSummary.slice(0, maxEarlierCharacters)}\n\n${list}`;
+    : `${withoutMiddle(earlierSummary)}\n\n${list}`;
+}
+
+function withoutMiddle(text: string): string {
+  if (text.length <= maxEarlierCharacters) return text;
+
+  const half = maxEarlierCharacters / 2;
+  return `${text.slice(0, half)}\n[…]\n${text.slice(-half)}`;
 }
