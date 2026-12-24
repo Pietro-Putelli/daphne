@@ -215,6 +215,10 @@ export type ReplayToolCall = {
  *
  * Failed, cancelled and unfinished exchanges are left out, so a broken answer
  * never reaches the model, on this request or any later one.
+ *
+ * So are questions asked after the run in progress, from another terminal. A
+ * summary made for this run could otherwise cover them, and this run's own
+ * answer, being older, would then be missing from every later request.
  */
 export async function loadReplayRows(
   conversationId: ConversationId,
@@ -245,6 +249,9 @@ export async function loadReplayRows(
         (
           agent.status = 'succeeded'
           AND agent.id > ${afterMessageId ?? 0}::bigint
+          AND agent.id <= COALESCE(
+            ${currentAgentMessageId ?? null}::bigint, agent.id
+          )
         )
         OR agent.id = ${currentAgentMessageId ?? null}::bigint
       )
