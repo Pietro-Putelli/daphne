@@ -3,7 +3,9 @@ import { KNOBS } from "@/server/knobs";
 import { formatId } from "../ids";
 
 // Output formats shared by the tools. What they print is what the model reads,
-// and replay sends it back unchanged on every later request.
+// and replay sends it back on every later request, until old results are
+// cleared. `clearedNote` then keeps what follows the last `</document>`, so a
+// footer that says how to continue must come after it.
 
 /** `2026-03-04`: the day, in UTC. */
 export function formatDay(date: Date): string {

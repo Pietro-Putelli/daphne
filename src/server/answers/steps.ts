@@ -199,6 +199,13 @@ export type ReplayToolCall = {
   status: ToolCallStatus;
   /** Null while the call is running, or if its run died. */
   output: string | null;
+  /** What each ref in `output` points to, in the order shown. */
+  sources: {
+    ref: string;
+    /** `<data source>/<path>`, as in the block's tag. */
+    id: string;
+    title: string;
+  }[];
 };
 
 /**
@@ -240,7 +247,7 @@ export async function loadReplayRows(
   const messageIds = answers.map((row: Record<string, unknown>) =>
     rowIdNumber(row.id),
   );
-  const [stepRows, toolCallRows] = await Promise.all([
+  const [stepRows, toolCallRows, sourceRows] = await Promise.all([
     sql`
       SELECT message_id, step, forced_final, provider, parts, output_tokens
       FROM message_steps
@@ -252,6 +259,16 @@ export async function loadReplayRows(
       FROM tool_calls
       WHERE message_id = ANY(${messageIds}::bigint[])
       ORDER BY id
+    `,
+    sql`
+      SELECT sources.tool_call_id, sources.ref, sources.document_id,
+        sources.title, data_sources.name AS data_source
+      FROM sources
+      JOIN tool_calls ON tool_calls.id = sources.tool_call_id
+      JOIN data_sources ON data_sources.id = sources.data_source_id
+      WHERE sources.conversation_id = ${conversationId}
+        AND tool_calls.message_id = ANY(${messageIds}::bigint[])
+      ORDER BY sources.id
     `,
   ]);
 
@@ -274,15 +291,28 @@ export async function loadReplayRows(
     stepsByKey.set(`${messageId}:${step.step}`, step);
   }
 
+  const callsById = new Map<number, ReplayToolCall>();
   for (const row of toolCallRows) {
-    const key = `${rowIdNumber(row.message_id)}:${parseInteger(row.step)}`;
-    stepsByKey.get(key)?.toolCalls.push({
+    const call: ReplayToolCall = {
       id: parseToolCallId(row.id),
       callId: parseText(row.call_id),
       tool: parseText(row.tool),
       input: row.input,
       status: parseToolCallStatus(row.status),
       output: row.output === null ? null : parseText(row.output),
+      sources: [],
+    };
+
+    const key = `${rowIdNumber(row.message_id)}:${parseInteger(row.step)}`;
+    stepsByKey.get(key)?.toolCalls.push(call);
+    callsById.set(call.id, call);
+  }
+
+  for (const row of sourceRows) {
+    callsById.get(rowIdNumber(row.tool_call_id))?.sources.push({
+      ref: parseText(row.ref),
+      id: `${parseText(row.data_source)}/${parseText(row.document_id)}`,
+      title: parseText(row.title),
     });
   }
 
@@ -382,7 +412,7 @@ function isToolCallId(value: number): value is ToolCallId {
   return isRowId(value);
 }
 
-function parseToolCallId(value: unknown): ToolCallId {
+export function parseToolCallId(value: unknown): ToolCallId {
   const id = rowIdNumber(value);
   if (!isToolCallId(id)) {
     throw new Error(`Expected a tool call id, got ${String(value)}.`);

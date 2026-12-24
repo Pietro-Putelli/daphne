@@ -41,7 +41,20 @@ export {
   type AnswerUsage,
 } from "./loop";
 export { answerSystemPrompt } from "./prompt";
-export { estimateRequest, estimateTokens } from "./context";
+export {
+  contextLimits,
+  estimateRequest,
+  estimateTokens,
+  shownResult,
+  type ContextLimits,
+} from "./context";
+export {
+  loadClears,
+  loadContextEdits,
+  type ContextClear,
+  type ContextEdits,
+} from "./context-edits";
+export type { ContextEvent } from "./fit-context";
 export { renderMessages } from "./replay";
 export {
   citeDirective,

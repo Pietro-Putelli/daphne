@@ -10,6 +10,7 @@ import {
   estimateRequest,
   estimateTokens,
   findConversation,
+  loadContextEdits,
   loadReplayRows,
   loadStepUsage,
   type ReplayExchange,
@@ -41,9 +42,10 @@ try {
     process.exitCode = 1;
   } else {
     const exchanges = await loadReplayRows(conversation.id);
+    const edits = await loadContextEdits(conversation.id);
     const usage = await loadStepUsage(conversation.id);
 
-    const tokens = estimateRequest(exchanges, provider);
+    const tokens = estimateRequest(exchanges, { edits, provider });
     const budget = KNOBS.contextBudgetTokens[KNOBS.answerModel];
     const percent = Math.round((tokens / budget) * 100);
 

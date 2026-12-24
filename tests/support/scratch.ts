@@ -96,6 +96,7 @@ async function removeConversationsOver(dataSource: DataSource): Promise<void> {
       SELECT id FROM messages WHERE conversation_id = ANY(${ids}::bigint[])
     `;
     await tx`DELETE FROM message_citations WHERE message_id IN (${messages})`;
+    await tx`DELETE FROM context_clears WHERE conversation_id = ANY(${ids}::bigint[])`;
     await tx`DELETE FROM sources WHERE conversation_id = ANY(${ids}::bigint[])`;
     await tx`DELETE FROM tool_calls WHERE message_id IN (${messages})`;
     await tx`DELETE FROM message_steps WHERE message_id IN (${messages})`;

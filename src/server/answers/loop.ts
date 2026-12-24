@@ -16,15 +16,11 @@ import {
   type MessageId,
 } from "./conversations";
 import { parseCitedRefs, refAt, refCount, refsFor } from "./citations";
-import { estimateRequest } from "./context";
+import { contextLimits, type ContextLimits } from "./context";
+import { fitContext, type ContextEvent } from "./fit-context";
 import { answerSystemPrompt } from "./prompt";
 import { renderMessages } from "./replay";
-import {
-  finishToolCall,
-  loadReplayRows,
-  saveStep,
-  startToolCalls,
-} from "./steps";
+import { finishToolCall, saveStep, startToolCalls } from "./steps";
 import { allocatedRefCount, loadCitations, type Citation } from "./sources";
 import { answerTools, runTool } from "./tools";
 
@@ -60,6 +56,7 @@ export type AnswerOutcome =
   | { kind: "invalid"; reason: string };
 
 export type AnswerEvent =
+  | ContextEvent
   | { type: "text"; delta: string }
   | { type: "tool"; name: string; input: unknown }
   | { type: "tool-result"; name: string; ok: true }
@@ -125,6 +122,7 @@ export async function answerQuestion({
     conversation,
     agentMessageId,
     client,
+    limits: contextLimits(model),
     scope,
     signal,
     onEvent,
@@ -151,6 +149,7 @@ type AnswerRun = {
   conversation: Conversation;
   agentMessageId: MessageId;
   client: LlmClient;
+  limits: ContextLimits;
   scope: DataSource[];
   signal?: AbortSignal;
   onEvent?: (event: AnswerEvent) => void;
@@ -175,18 +174,19 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
     // steps and tool results, never from memory: the current question and
     // last week's are rendered by the same code from the same rows, and the
     // model never sees a result that wasn't saved.
-    const exchanges = await loadReplayRows(
-      run.conversation.id,
-      run.agentMessageId,
-    );
-    const estimatedInputTokens = estimateRequest(
-      exchanges,
-      run.client.provider,
-    );
+    const { exchanges, edits, estimatedTokens } = await fitContext({
+      conversationId: run.conversation.id,
+      messageId: run.agentMessageId,
+      step,
+      provider: run.client.provider,
+      limits: run.limits,
+      onEvent: run.onEvent,
+    });
 
     const messages = renderMessages(exchanges, {
       dataSourceNames: run.scope.map((dataSource) => dataSource.name),
       forcedFinalNext: isFinalStep,
+      edits,
     });
 
     const called = await callModel(run, {
@@ -208,7 +208,7 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       model: run.client.model,
       parts: turn.parts,
       stop: turn.stop,
-      estimatedInputTokens,
+      estimatedInputTokens: estimatedTokens,
       inputTokens: turn.usage.inputTokens,
       cachedInputTokens: turn.usage.cachedInputTokens,
       outputTokens: turn.usage.outputTokens,
@@ -232,7 +232,7 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       return succeed(run, decision.answer);
     }
 
-    // The next pass reads their results back through loadReplayRows.
+    // The next pass reads their results back through fitContext.
     await runTools(run, decision.calls, step);
   }
 }
