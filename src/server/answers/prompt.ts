@@ -1,5 +1,6 @@
 import { KNOBS } from "@/server/knobs";
 import type { RefSource } from "./sources";
+import { escapeAttribute } from "./tools/format";
 
 // The fixed text of every answer request: the system prompt, how each
 // question is framed, and the note that forces the last step to answer.
@@ -58,9 +59,12 @@ ${text}${passagesPart}
 </conversation_summary>`;
 }
 
-/** A ref and the document it points to, on one line, without its text. */
+/**
+ * A ref and the document it points to, on one line, without its text. Escaped
+ * as in the document's own tag, so a title can't close the summary around it.
+ */
 export function refLine({ ref, id, title }: RefSource): string {
-  return `${ref} | ${id} | ${title.replace(/\s+/g, " ").trim()}`;
+  return `${ref} | ${escapeAttribute(id)} | ${escapeAttribute(title).trim()}`;
 }
 
 /**
