@@ -55,20 +55,23 @@ export const KNOBS = {
   } satisfies Record<SupportedModel, number>,
 
   /**
-   * The share of the budget a question may start at. Over it, old tool results
-   * are cleared first. The rest is room for the answer's own research: a third
-   * of 128K is 42,700 tokens, and 95% of answers so far added under 19,300 of
-   * Claude's, which is less in OpenAI's.
+   * When a new question starts and the conversation already fills more than
+   * this share of the budget, old tool results are cleared before answering.
+   * The rest of the budget is room for the searches the answer will make.
    */
   clearAboveBudgetShare: 2 / 3,
 
   /**
    * The share of the budget a clear leaves to tool results, the newest first.
-   * Higher keeps more evidence at hand for follow-ups. Lower lets more
-   * questions pass before the next clear, and each clear costs the cache and
-   * the model's earlier thinking. A starting guess: 20% of 128K is 25,600
+   * Higher keeps more evidence at hand for follow-ups. Lower removes more at
+   * once, so the next clear comes later; each clear costs the cache and the
+   * model's earlier thinking. A starting guess: 20% of 128K is 25,600
    * tokens, one heavy answer's results or about five typical ones'. Raise it if
    * the evals show weak follow-ups, or many calls to `open_ref`.
+   *
+   * Example: a question starts at 90K, 60K of it tool results. The newest 25K
+   * of results stay, the older 35K become short notes, and the request drops
+   * to about 55K.
    */
   keptResultsBudgetShare: 0.2,
 
