@@ -99,13 +99,26 @@ export async function fitContext(call: NextCall): Promise<FittedContext> {
 }
 
 /**
- * Makes all the room it can without a model call, for a request the provider
- * rejected as too long. The estimate was wrong then, and so are the limits it
- * was held to. So every earlier question goes, with a plain list of them in
- * their place, and this answer keeps only its newest step's results.
+ * The last resort, for a request the provider rejected as too long: makes all
+ * the room it can without a model call. The usual limits did not prevent that,
+ * so they are not used here.
  *
- * The change is saved, so the next `fitContext` returns the smaller request.
- * False when there was nothing left to remove.
+ * - Every earlier question goes, together with its answer, tool calls and
+ *   results. Only a plain list of what was asked stands in for them, after the
+ *   earlier summary if there is one.
+ * - The answer being written stays, but only its newest step's results stay in
+ *   full. The older ones become short notes.
+ *
+ * It should almost never run: the budgets are far below what the models
+ * accept. It takes one step with a huge amount of results, or a budget set too
+ * high for its model. Without it, a conversation that got too long could fail
+ * on every new question.
+ *
+ * The smaller request is not returned. The change is saved as an edit, which
+ * the next `fitContext` loads, for the retry and for every later question. The
+ * full text stays in the database, but the model no longer sees it.
+ *
+ * Returns false, with nothing saved, when there was nothing left to remove.
  */
 export async function shrinkContext(call: NextCall): Promise<boolean> {
   const { conversationId, messageId, step, client } = call;
