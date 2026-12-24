@@ -1,63 +1,37 @@
 # Review rules
 
-What a reviewer, human or agent, should flag in a Daphne change, and what to leave alone. Each section applies only when the change touches its area. Many areas are planned rather than built, so these rules apply from the first change that adds them. `AGENTS.md` still applies in full.
+Claude writes Daphne's code and one person owns it. `AGENTS.md` and the skills hold the conventions, and `docs/` explains how each part works. This file says what matters in a review.
 
-## Source access and citations
+## What failure looks like
 
-Applies to: retrieval, search, answer generation, citations, and anything that reads indexed source text.
+These are Important (Critical or Major in deep-review):
 
-- Source text, chunks, titles, and snippets reach a model or a user only after an access check for that reader on that source. The check belongs in the query, such as a join on the reader's grants, not in a filter after the rows are fetched or ranked.
-- A cache, an embedding lookup, or a prompt reused across readers must include the access scope in its key.
-- A citation names the exact source revision that the answer used. Flag a citation that resolves to the latest revision at render time.
-- Source evidence and maintainer-approved guidance stay separate in storage, prompts, and the UI. Flag code that lets unapproved text appear as approved, or that merges the two without a label.
-- Source text in logs, metrics, or error messages is a leak.
+- **It answers from the wrong text:** a result, an answer, or a citation shows text that isn't what the model read, or that is outside the requested data sources.
+- **It stays wrong:** a crash leaves data that a rerun doesn't repair.
+- **It hides a failure:** bad input or a failed step passes as success.
+- **It leaks:** a credential gets out, or source text reaches a log or an error message.
+- **It never stops:** a loop, download, retry, or paid call has no limit.
+- **It lies:** a comment or a doc says something the code, or the library it describes, doesn't do.
+- **It is more complex than it needs to be:** code that nothing needs today, a second way to do what the repo already does, or a break with [code-organization](.agents/skills/code-organization/SKILL.md). Check this on every code change.
 
-## Authorization on Route Handlers
+Anything else worth fixing is a Nit.
 
-Applies to: `src/app/api/**` and server code they call.
+## Evidence
 
-- A handler that reads or changes team data checks the session and the team in the handler or the data layer. Middleware or a proxy alone is not enough.
-- A role check proves that the caller can do the action somewhere, not that the row is theirs. Put the team or owner filter in the same query as the id.
-- Flag a new parameter that defaults to wider access when the caller omits it.
+- Give the file and line, what triggers the problem, and the result. A guess from a name is not a finding.
+- For complexity, sketch the simpler version. If you can't, drop the finding.
+- For new helpers and types, search the repo by behavior, not only by name, and give the file and line of what already does the job.
+- A decision recorded in `docs/` is not a finding, unless its reason no longer holds.
+- Suggest the smallest fix. Don't add a guard, an option, or a layer without a realistic failure it prevents.
 
-## Untrusted content
+## Skip
 
-Applies to: anything that renders or processes GitHub content, team docs, uploaded files, or model output.
+- What CI checks: formatting, lint, types, failing tests.
+- Requests for new tests. Do flag a deleted test or a weakened assertion.
+- Missing backward compatibility, and anything `docs/README.md` lists as out of scope.
+- Lockfiles and `dev/sample-docs/`.
 
-- All of these are untrusted, including model output. Flag `dangerouslySetInnerHTML`, or a Markdown renderer that allows raw HTML, without a sanitizer in front of it.
-- A link from a source or from a model goes into `href` or `src` only after `new URL()` parsing and an `http:` or `https:` scheme check. Don't use a regex.
-- Serve uploaded bytes with `Content-Disposition: attachment`, or from a separate origin.
-- Text from a source goes into a prompt as data. Flag a path where source text can choose tools, widen permissions, or change which sources a request can read.
+## Report
 
-## Credentials and secrets
-
-Applies to: all server code and configuration.
-
-- `DATABASE_URL`, provider tokens, and OAuth secrets stay on the server. Flag a `NEXT_PUBLIC_` variable that holds one, and a server value passed into a client component.
-- A caught error interpolated into an HTTP response, a log line, or a stored status is the usual way a credential leaks. The response gets a generic message; the log gets the error without secrets.
-- Flag hardcoded secrets and tokens.
-
-## Outbound requests
-
-Applies to: connectors, webhooks, and any server-side fetch.
-
-- A URL from a user, a source, or a provider response is untrusted. Parse it with `new URL()` and check the scheme and host against what the connector expects.
-- Check again after a redirect and on each pagination link. The first check doesn't cover later hops.
-- Send a provider token only to that provider's hosts.
-
-## Ingestion and sync
-
-Applies to: jobs that import, update, or delete source content.
-
-- A job that runs twice, or reruns after a crash at any step, ends in the same state. See [principle-make-operations-idempotent](.agents/skills/principle-make-operations-idempotent/SKILL.md).
-- A deletion or a permission change at the source reaches the index. Flag a sync that only adds and updates.
-
-## Tests
-
-- Flag an edited test that can no longer fail when the behavior breaks, and a weakened assertion without a stated behavior change.
-- Don't ask for new tests unless the change request asked for them. `AGENTS.md` sets this rule.
-
-## Leave alone
-
-- Formatting, lint, type errors, and failing tests. CI catches them.
-- Style preferences that no rule in this file or in `AGENTS.md` backs.
+- Start with the count, such as "2 Important, 3 Nits", or say "Nothing to fix".
+- List at most five Nits and give the rest as a number.
