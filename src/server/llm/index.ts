@@ -4,6 +4,7 @@ import type { LlmClient } from "./types";
 
 export {
   LlmError,
+  textOf,
   type LlmClient,
   type LlmErrorKind,
   type LlmMessage,

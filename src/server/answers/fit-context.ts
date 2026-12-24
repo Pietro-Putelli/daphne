@@ -1,20 +1,39 @@
 import { KNOBS } from "@/server/knobs";
-import type { LlmProvider } from "@/server/llm";
-import { clearPoint, estimateRequest, type ContextLimits } from "./context";
+import { LlmError, type LlmClient } from "@/server/llm";
+import {
+  clearPoint,
+  estimateRequest,
+  summaryPoint,
+  type ContextLimits,
+} from "./context";
 import {
   loadContextEdits,
   saveClear,
+  saveSummary,
   type ContextEdits,
 } from "./context-edits";
 import type { ConversationId, MessageId } from "./conversations";
 import { loadReplayRows, type ReplayExchange } from "./steps";
+import { writeSummary } from "./summary";
 
 /** Room was made in the conversation's requests. Sizes are estimates. */
 export type ContextEvent = {
   type: "context";
-  change: "cleared";
+  change: "cleared" | "summarized";
   tokensBefore: number;
   tokensAfter: number;
+};
+
+/** The next model call, and what it takes to make room for it. */
+type NextCall = {
+  conversationId: ConversationId;
+  messageId: MessageId;
+  step: number;
+  /** The model that answers. It also writes the summaries. */
+  client: LlmClient;
+  limits: ContextLimits;
+  signal?: AbortSignal;
+  onEvent?: (event: ContextEvent) => void;
 };
 
 /** What the next request holds: `renderMessages` turns it into messages. */
@@ -29,78 +48,93 @@ export type FittedContext = {
 /**
  * Decides what the next model call sends. Runs before every call.
  *
- * If a new question starts with a request that is too big, it marks the oldest
- * tool results as cleared and saves that, so later requests clear them too.
+ * A request that is too big gets its oldest tool results cleared, if that
+ * frees enough. If it doesn't, what happens depends on when:
+ * - A new question gets the oldest questions replaced with a summary.
+ * - In the middle of an answer, nothing changes and `mustAnswer` is set: the
+ *   model answers from the results it has.
  *
- * The returned `exchanges` still hold the full text. `edits` says which
- * results are cleared, and `renderMessages` replaces those with short notes.
+ * A clear or a summary is saved, so later requests apply it too.
  *
- * In the middle of an answer it clears only once the request is over the whole
- * budget, because clearing makes the model lose its earlier thinking, which it
- * needs to finish that answer. If clearing wouldn't make enough room, it clears
- * nothing and sets `mustAnswer`: the model answers from the results it has.
+ * The returned `exchanges` still hold the full text of what was cleared. `edits`
+ * says which results that is, and `renderMessages` replaces those with short
+ * notes. The summarized exchanges are not in `exchanges`.
+ *
+ * In the middle of an answer, "too big" means over the whole budget, because
+ * clearing makes the model lose its earlier thinking, which it needs to finish
+ * that answer. A new question has less to lose and needs room to search, so it
+ * makes room sooner.
  */
-export async function fitContext({
-  conversationId,
-  messageId,
-  step,
-  provider,
-  limits,
-  onEvent,
-}: {
-  conversationId: ConversationId;
-  messageId: MessageId;
-  step: number;
-  provider: LlmProvider;
-  limits: ContextLimits;
-  onEvent?: (event: ContextEvent) => void;
-}): Promise<FittedContext> {
-  const [exchanges, edits] = await Promise.all([
-    loadReplayRows(conversationId, messageId),
-    loadContextEdits(conversationId),
-  ]);
-  const tokensBefore = estimateRequest(exchanges, { edits, provider });
-  const unchanged = {
+export async function fitContext(call: NextCall): Promise<FittedContext> {
+  const { conversationId, messageId, step, client, limits } = call;
+
+  const edits = await loadContextEdits(conversationId);
+  const exchanges = await loadReplayRows(conversationId, {
+    currentAgentMessageId: messageId,
+    afterMessageId: edits.summary?.throughMessageId,
+  });
+  const loaded: FittedContext = {
     exchanges,
     edits,
-    estimatedTokens: tokensBefore,
+    estimatedTokens: estimateRequest(exchanges, {
+      edits,
+      provider: client.provider,
+    }),
     mustAnswer: false,
   };
 
   // Nothing is cleared on the last step: the model could no longer reopen it.
   if (step === KNOBS.maxToolSteps) {
-    return { ...unchanged, mustAnswer: true };
+    return { ...loaded, mustAnswer: true };
   }
 
   const isNewQuestion = step === 0;
-  if (tokensBefore <= (isNewQuestion ? limits.clearAbove : limits.budget)) {
-    return unchanged;
+  const limit = isNewQuestion ? limits.clearAbove : limits.budget;
+  if (loaded.estimatedTokens <= limit) {
+    return loaded;
+  }
+
+  const cleared = await clearOldResults(call, { context: loaded, limit });
+  if (cleared !== null) {
+    return cleared;
   }
 
   // A new question always gets to search, even over the budget.
-  const withoutRoom = { ...unchanged, mustAnswer: !isNewQuestion };
+  return isNewQuestion
+    ? summarizeOldestQuestions(call, loaded)
+    : { ...loaded, mustAnswer: true };
+}
+
+/**
+ * Clears all but the newest tool results. Null, with nothing saved, when that
+ * would free too little or leave the request over `limit`.
+ */
+async function clearOldResults(
+  { conversationId, messageId, step, client, limits, onEvent }: NextCall,
+  { context, limit }: { context: FittedContext; limit: number },
+): Promise<FittedContext | null> {
+  const { exchanges, edits, estimatedTokens: tokensBefore } = context;
+  const { provider } = client;
 
   const throughToolCallId = clearPoint(exchanges, {
     edits,
     provider,
-    keepTokens: limits.keptResults,
+    keepTokens: limits.kept,
   });
-
   if (throughToolCallId === null) {
-    return withoutRoom;
+    return null;
   }
 
   const newEdits: ContextEdits = {
+    ...edits,
     clearedThrough: throughToolCallId,
     lastEdit: { messageId, step },
   };
   const tokensAfter = estimateRequest(exchanges, { edits: newEdits, provider });
 
-  const makesRoom =
-    tokensAfter <= limits.budget &&
-    tokensBefore - tokensAfter >= limits.minClear;
-  if (!isNewQuestion && !makesRoom) {
-    return withoutRoom;
+  const freed = tokensBefore - tokensAfter;
+  if (tokensAfter > limit || freed < limits.minClear) {
+    return null;
   }
 
   await saveClear({
@@ -119,4 +153,89 @@ export async function fitContext({
     estimatedTokens: tokensAfter,
     mustAnswer: false,
   };
+}
+
+/**
+ * Replaces all but the newest exchanges with a summary, which also takes in
+ * the earlier summary. Returns `context` as it is when there is nothing to
+ * replace or when no summary could be written.
+ */
+async function summarizeOldestQuestions(
+  call: NextCall,
+  context: FittedContext,
+): Promise<FittedContext> {
+  const { conversationId, messageId, step, client, limits, onEvent } = call;
+  const { provider } = client;
+
+  const throughMessageId = summaryPoint(context.exchanges, {
+    edits: context.edits,
+    provider,
+    keepTokens: limits.kept,
+  });
+  if (throughMessageId === null) {
+    return context;
+  }
+
+  // As `loadReplayRows` splits them on every later request.
+  const isReplaced = (exchange: ReplayExchange) =>
+    exchange.answer !== null && exchange.messageId <= throughMessageId;
+  const kept = context.exchanges.filter((exchange) => !isReplaced(exchange));
+
+  const text = await tryWriteSummary(call, {
+    earlierSummary: context.edits.summary?.text ?? null,
+    exchanges: context.exchanges.filter(isReplaced),
+  });
+  if (text === null) {
+    return context;
+  }
+
+  await saveSummary({
+    conversationId,
+    messageId,
+    step,
+    throughMessageId,
+    text,
+  });
+  // Read back, so this request shows it exactly as every later one will.
+  const edits = await loadContextEdits(conversationId);
+  const tokensAfter = estimateRequest(kept, { edits, provider });
+
+  onEvent?.({
+    type: "context",
+    change: "summarized",
+    tokensBefore: context.estimatedTokens,
+    tokensAfter,
+  });
+
+  return {
+    exchanges: kept,
+    edits,
+    estimatedTokens: tokensAfter,
+    mustAnswer: false,
+  };
+}
+
+/**
+ * Null, with the reason logged, when the model gives no usable summary. The
+ * question is answered all the same, because the budget is far below what the
+ * model can read, and the next question that starts too big tries again. An
+ * abort still throws.
+ */
+async function tryWriteSummary(
+  { messageId, client, signal }: NextCall,
+  replaced: { earlierSummary: string | null; exchanges: ReplayExchange[] },
+): Promise<string | null> {
+  try {
+    return await writeSummary({ client, signal, ...replaced });
+  } catch (error) {
+    if (signal?.aborted || !(error instanceof LlmError)) {
+      throw error;
+    }
+
+    console.error(
+      `Answer ${messageId}: no summary written (${error.kind}):`,
+      error,
+    );
+    return null;
+  }
 }

@@ -142,6 +142,48 @@ export async function findSource({
   };
 }
 
+/**
+ * What each of `refs` points to, in the same order, by the rule that links an
+ * answer's citations to their sources. A ref nothing backs is left out.
+ *
+ * Only sources of answers up to `throughMessageId` count. Otherwise a ref the
+ * model invented could match a source found later, and change a summary that
+ * earlier requests already sent.
+ */
+export async function loadCitedSources({
+  conversationId,
+  refs,
+  throughMessageId,
+}: {
+  conversationId: ConversationId;
+  refs: string[];
+  throughMessageId: MessageId;
+}): Promise<{ ref: string; id: string; title: string }[]> {
+  if (refs.length === 0) {
+    return [];
+  }
+
+  const rows = await getDb()`
+    SELECT cited.ref, data_sources.name AS data_source, sources.document_id,
+      sources.title
+    FROM unnest(${refs}::text[]) WITH ORDINALITY AS cited(ref, position)
+    JOIN sources ON sources.ref = cited.ref
+      AND sources.conversation_id = ${conversationId}
+    JOIN data_sources ON data_sources.id = sources.data_source_id
+    JOIN tool_calls ON tool_calls.id = sources.tool_call_id
+    JOIN messages ON messages.id = tool_calls.message_id
+    WHERE messages.id <= ${throughMessageId}
+      AND ${modelCouldSee(null)}
+    ORDER BY cited.position
+  `;
+
+  return rows.map((row: Record<string, unknown>) => ({
+    ref: parseText(row.ref),
+    id: `${parseText(row.data_source)}/${parseText(row.document_id)}`,
+    title: parseText(row.title),
+  }));
+}
+
 /** The refs an answer cites, in the order it first cites them. */
 export async function loadCitations(messageId: MessageId): Promise<Citation[]> {
   const rows = await getDb()`

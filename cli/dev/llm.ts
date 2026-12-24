@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import { KNOBS } from "@/server/knobs";
 import {
   llmClientFor,
+  textOf,
   type LlmClient,
   type LlmMessage,
   type LlmTool,
@@ -111,7 +112,7 @@ async function runToolTest(client: LlmClient): Promise<number> {
   const second = await streamTurn(client, messages, [getTimeTool]);
   printTurn(second);
 
-  const answer = textOf(second);
+  const answer = textOf(second.parts);
   if (second.stop !== "end" || !answer.includes("09:30")) {
     console.error(`\nTurn 2 did not answer with the stand-in time.`);
     return 1;
@@ -165,10 +166,4 @@ function describeData(data: unknown): string {
     return String(data.type);
   }
   return typeof data;
-}
-
-function textOf(turn: LlmTurn): string {
-  return turn.parts
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join("");
 }

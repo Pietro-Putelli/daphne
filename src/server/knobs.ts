@@ -56,35 +56,40 @@ export const KNOBS = {
 
   /**
    * When a new question starts and the conversation already fills more than
-   * this share of the budget, old tool results are cleared before answering.
-   * The rest of the budget is room for the searches the answer will make.
+   * this share of the budget, room is made before answering: old tool results
+   * are cleared or, if that frees too little, the oldest questions are
+   * summarized. The rest of the budget is room for the searches the answer
+   * will make.
    */
   clearAboveBudgetShare: 2 / 3,
 
   /**
-   * The share of the budget a clear leaves to tool results, the newest first.
+   * The share of the budget that making room never touches: the newest text.
+   * A clear keeps this much of the tool results. A summary keeps this much of
+   * the questions, with their answers and results.
+   *
    * Higher keeps more evidence at hand for follow-ups. Lower removes more at
-   * once, so the next clear comes later; each clear costs the cache and the
-   * model's earlier thinking. A starting guess: 20% of 128K is 25,600
-   * tokens, one heavy answer's results or about five typical ones'. Raise it if
-   * the evals show weak follow-ups, or many calls to `open_ref`.
+   * once, so the next time comes later; each time costs the cache and the
+   * model's earlier thinking. A starting guess: 20% of 128K is 25,600 tokens,
+   * one heavy answer's results or about five typical ones'. Raise it if the
+   * evals show weak follow-ups, or many calls to `open_ref`.
    *
    * Example: a question starts at 90K, 60K of it tool results. The newest 25K
    * of results stay, the older 35K become short notes, and the request drops
    * to about 55K.
    */
-  keptResultsBudgetShare: 0.2,
+  keptBudgetShare: 0.2,
 
   /**
-   * The least share of the budget that clearing within an answer must free.
-   * Such a clear costs the thinking the model is using, so it must leave room
-   * for more than one step: 15% of 128K is 19,200 tokens, over two steps of
-   * searches. When it can't, the model answers with what it has. A starting
-   * guess.
+   * The least share of the budget that a clear must free to be worth what it
+   * costs: 15% of 128K is 19,200 tokens, over two steps of searches. When it
+   * can't free that much, a new question gets the oldest questions summarized
+   * instead, and an answer already under way must finish with what it has. A
+   * starting guess.
    *
-   * Example: an answer reaches 130K. With 60K of tool results, a clear keeps
+   * Example: a question starts at 90K. With 60K of tool results, a clear keeps
    * the newest 25K and frees 35K: over 19K, so it clears. With 35K of results
-   * it would free only 10K, so it doesn't.
+   * it would free only 10K, so the oldest questions are summarized.
    */
   minClearBudgetShare: 0.15,
 

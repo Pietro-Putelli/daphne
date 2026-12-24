@@ -6,8 +6,8 @@
 // `{ system, tools, messages }` as JSON. Run it before and after another
 // question: the first output's messages must be an exact prefix of the
 // second's, with `system` and `tools` unchanged, or replay has drifted. The
-// exception is a question that cleared old results (`bun run context` lists
-// them): it changes earlier messages once.
+// exception is a question that cleared old results or summarized the oldest
+// questions (`bun run context` lists them): it changes earlier messages once.
 import {
   answerSystemPrompt,
   answerTools,
@@ -32,10 +32,15 @@ try {
     process.exitCode = 1;
   } else {
     const scope = await loadConversationScope(conversation);
-    const messages = renderMessages(await loadReplayRows(conversation.id), {
+    const edits = await loadContextEdits(conversation.id);
+    const exchanges = await loadReplayRows(conversation.id, {
+      afterMessageId: edits.summary?.throughMessageId,
+    });
+
+    const messages = renderMessages(exchanges, {
       dataSourceNames: scope.map((dataSource) => dataSource.name),
       forcedFinalNext: false,
-      edits: await loadContextEdits(conversation.id),
+      edits,
     });
     const request = {
       system: answerSystemPrompt,

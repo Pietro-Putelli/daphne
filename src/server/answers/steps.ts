@@ -175,6 +175,8 @@ export type ReplayExchange = {
   messageId: MessageId;
   question: string;
   askedAt: Date;
+  /** The final text. Null while the answer is being written. */
+  answer: string | null;
   steps: ReplayStep[];
 };
 
@@ -212,19 +214,26 @@ export type ReplayToolCall = {
  * The conversation's exchanges whose answer succeeded, oldest first, plus
  * the exchange of `currentAgentMessageId` (the run in progress) if given.
  *
+ * `afterMessageId` leaves out the exchanges up to that answer: pass the last
+ * one a summary stands in for. The run in progress is loaded all the same.
+ *
  * Failed, cancelled and unfinished exchanges are left out, so a broken answer
  * never reaches the model, on this request or any later one.
  */
 export async function loadReplayRows(
   conversationId: ConversationId,
-  currentAgentMessageId?: MessageId,
+  {
+    currentAgentMessageId,
+    afterMessageId,
+  }: { currentAgentMessageId?: MessageId; afterMessageId?: MessageId } = {},
 ): Promise<ReplayExchange[]> {
   const sql = getDb();
 
   // Each agent message's question is the user message just before it: the
   // two are inserted together by startExchange.
   const answers = await sql`
-    SELECT agent.id, question.content, question.created_at
+    SELECT agent.id, agent.content AS answer, question.content,
+      question.created_at
     FROM messages agent
     CROSS JOIN LATERAL (
       SELECT content, created_at FROM messages
@@ -237,7 +246,10 @@ export async function loadReplayRows(
     WHERE agent.conversation_id = ${conversationId}
       AND agent.role = 'agent'
       AND (
-        agent.status = 'succeeded'
+        (
+          agent.status = 'succeeded'
+          AND agent.id > ${afterMessageId ?? 0}::bigint
+        )
         OR agent.id = ${currentAgentMessageId ?? null}::bigint
       )
     ORDER BY agent.id
@@ -320,6 +332,7 @@ export async function loadReplayRows(
     messageId: parseMessageId(row.id),
     question: parseText(row.content),
     askedAt: parseDate(row.created_at),
+    answer: row.answer === null ? null : parseText(row.answer),
     steps: stepsByMessage.get(rowIdNumber(row.id)) ?? [],
   }));
 }

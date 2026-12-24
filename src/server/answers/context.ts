@@ -2,7 +2,7 @@ import { KNOBS, type SupportedModel } from "@/server/knobs";
 import type { LlmProvider } from "@/server/llm";
 import type { ContextEdits } from "./context-edits";
 import type { MessageId } from "./conversations";
-import { answerSystemPrompt } from "./prompt";
+import { answerSystemPrompt, summaryBlock } from "./prompt";
 import type {
   ReplayExchange,
   ReplayStep,
@@ -19,11 +19,11 @@ import { answerTools } from "./tools";
 export type ContextLimits = {
   /** The size to keep every request under. */
   budget: number;
-  /** A question starting over this clears old tool results first. */
+  /** A question starting over this makes room first. */
   clearAbove: number;
-  /** Tool results a clear keeps in full. */
-  keptResults: number;
-  /** The least a clear within an answer must free. */
+  /** The newest tool results a clear keeps, or questions a summary keeps. */
+  kept: number;
+  /** The least a clear must free. */
   minClear: number;
 };
 
@@ -33,7 +33,7 @@ export function contextLimits(model: SupportedModel): ContextLimits {
   return {
     budget,
     clearAbove: Math.floor(budget * KNOBS.clearAboveBudgetShare),
-    keptResults: Math.floor(budget * KNOBS.keptResultsBudgetShare),
+    kept: Math.floor(budget * KNOBS.keptBudgetShare),
     minClear: Math.floor(budget * KNOBS.minClearBudgetShare),
   };
 }
@@ -55,13 +55,8 @@ const estimatedQuestionHeaderTokens = 30;
 
 /**
  * About how many input tokens a request replaying `exchanges` with `edits` to
- * `provider` takes.
- *
- * Text we can read is estimated from its length. The model's own turns can't
- * be: they hold its thinking, which only the provider can decrypt, and the
- * encrypted text's length doesn't follow the thinking's. They count instead
- * as the output tokens the provider reported when it produced them, unless
- * the request leaves their thinking out.
+ * `provider` takes. `exchanges` are the ones the summary, if any, doesn't
+ * stand in for.
  */
 export function estimateRequest(
   exchanges: ReplayExchange[],
@@ -73,23 +68,43 @@ export function estimateRequest(
     estimateTokens(answerSystemPrompt, provider) +
     estimateTokens(JSON.stringify(toolDefinitions), provider);
 
+  if (edits.summary !== null) {
+    tokens += estimateTokens(summaryBlock(edits.summary), provider);
+  }
   for (const exchange of exchanges) {
-    tokens +=
-      estimatedQuestionHeaderTokens +
-      estimateTokens(exchange.question, provider);
+    tokens += estimateExchange(exchange, { edits, provider });
+  }
 
-    for (const step of exchange.steps) {
-      // Another provider's thinking is never sent: its adapter skips it.
-      const isWholeTurnSent =
-        step.provider === provider &&
-        isThinkingSent(exchange.messageId, step.step, edits);
-      tokens += isWholeTurnSent
-        ? step.outputTokens
-        : estimateTokens(readableText(step), provider);
+  return tokens;
+}
 
-      for (const call of step.toolCalls) {
-        tokens += estimateTokens(shownResult(call, edits), provider);
-      }
+/**
+ * About how many of those tokens one exchange takes.
+ *
+ * Text we can read is estimated from its length. The model's own turns can't
+ * be: they hold its thinking, which only the provider can decrypt, and the
+ * encrypted text's length doesn't follow the thinking's. They count instead
+ * as the output tokens the provider reported when it produced them, unless
+ * the request leaves their thinking out.
+ */
+function estimateExchange(
+  exchange: ReplayExchange,
+  { edits, provider }: { edits: ContextEdits; provider: LlmProvider },
+): number {
+  let tokens =
+    estimatedQuestionHeaderTokens + estimateTokens(exchange.question, provider);
+
+  for (const step of exchange.steps) {
+    // Another provider's thinking is never sent: its adapter skips it.
+    const isWholeTurnSent =
+      step.provider === provider &&
+      isThinkingSent(exchange.messageId, step.step, edits);
+    tokens += isWholeTurnSent
+      ? step.outputTokens
+      : estimateTokens(readableText(step), provider);
+
+    for (const call of step.toolCalls) {
+      tokens += estimateTokens(shownResult(call, edits), provider);
     }
   }
 
@@ -168,12 +183,18 @@ function clearedNote(
 
   return [
     "[Removed to save space. Call open_ref before citing or quoting one of these:]",
-    ...sources.map(
-      ({ ref, id, title }) =>
-        `${ref} | ${id} | ${title.replace(/\s+/g, " ").trim()}`,
-    ),
+    ...sources.map(refLine),
     ...(footer === "" ? [] : [footer]),
   ].join("\n");
+}
+
+/** A ref and the document it points to, on one line, without its text. */
+export function refLine({
+  ref,
+  id,
+  title,
+}: ReplayToolCall["sources"][number]): string {
+  return `${ref} | ${id} | ${title.replace(/\s+/g, " ").trim()}`;
 }
 
 /**
@@ -207,6 +228,42 @@ export function clearPoint(
       if (!isNewestStep && tokens > keepTokens) {
         return isCleared(call.id, edits) ? null : call.id;
       }
+    }
+  }
+  return null;
+}
+
+/**
+ * The last answer to summarize so that about `keepTokens` of finished
+ * exchanges stay word for word, the newest ones. Null when they all fit.
+ *
+ * Everything before the first exchange that doesn't fit goes too. The newest
+ * finished one always stays, whatever its size: a follow-up is most likely
+ * about it.
+ *
+ * Exchanges count as the request holds them now, thinking included, although
+ * the summary will make that thinking stale. Without it they could all seem to
+ * fit in a request that is too big because of it, and nothing would shrink.
+ */
+export function summaryPoint(
+  exchanges: ReplayExchange[],
+  {
+    edits,
+    provider,
+    keepTokens,
+  }: { edits: ContextEdits; provider: LlmProvider; keepTokens: number },
+): MessageId | null {
+  const finished = exchanges
+    .filter((exchange) => exchange.answer !== null)
+    .toReversed();
+
+  let tokens = 0;
+  for (const [index, exchange] of finished.entries()) {
+    tokens += estimateExchange(exchange, { edits, provider });
+
+    const isNewest = index === 0;
+    if (!isNewest && tokens > keepTokens) {
+      return exchange.messageId;
     }
   }
   return null;

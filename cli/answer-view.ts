@@ -141,13 +141,19 @@ export function readingView(): AnswerView {
   };
 }
 
+const contextChanges: Record<ContextEvent["change"], string> = {
+  cleared: "cleared old results",
+  summarized: "summarized the oldest questions",
+};
+
 /** `cleared old results (13,100 → 3,600 tokens)`, for a `context` event. */
 export function contextChange({
+  change,
   tokensBefore,
   tokensAfter,
 }: ContextEvent): string {
   const format = (count: number) => count.toLocaleString("en-US");
-  return `cleared old results (${format(tokensBefore)} → ${format(tokensAfter)} tokens)`;
+  return `${contextChanges[change]} (${format(tokensBefore)} → ${format(tokensAfter)} tokens)`;
 }
 
 /**

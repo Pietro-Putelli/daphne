@@ -4,10 +4,10 @@
 //   bun run context <uid>
 //
 // First the size of the request the next question would build on, question by
-// question, with old results as that request shows them; then each time old
-// results were cleared; then what each past model call was expected to hold
-// and what the provider reported. The budget and the sizes are in the answer
-// model's tokens.
+// question, with old results and questions as that request shows them; then
+// each time old results were cleared, or the oldest questions summarized; then
+// what each past model call was expected to hold and what the provider
+// reported. The budget and the sizes are in the answer model's tokens.
 import {
   contextLimits,
   estimateRequest,
@@ -17,10 +17,12 @@ import {
   loadContextEdits,
   loadReplayRows,
   loadStepUsage,
+  loadSummaries,
   shownResult,
   type ContextClear,
   type ContextEdits,
   type ContextLimits,
+  type ContextSummary,
   type MessageId,
   type ReplayExchange,
   type ReplayToolCall,
@@ -54,10 +56,12 @@ try {
     const exchanges = await loadReplayRows(conversation.id);
     const edits = await loadContextEdits(conversation.id);
     const clears = await loadClears(conversation.id);
+    const summaries = await loadSummaries(conversation.id);
     const usage = await loadStepUsage(conversation.id);
 
-    const tokens = estimateRequest(exchanges, { edits, provider });
-    printSummary(tokens, contextLimits(KNOBS.answerModel));
+    const sent = exchanges.filter((exchange) => !isSummarized(exchange, edits));
+    const tokens = estimateRequest(sent, { edits, provider });
+    printBudget(tokens, contextLimits(KNOBS.answerModel));
 
     printTable(
       ["#", "question", "steps", "results, tokens", "shown as"],
@@ -68,18 +72,30 @@ try {
       printClears(clears, exchanges);
       console.log();
     }
+    if (summaries.length > 0) {
+      printSummaries(summaries, exchanges);
+      console.log();
+    }
     printSteps(usage, exchanges);
   }
 } finally {
   await getDb().close();
 }
 
-function printSummary(tokens: number, limits: ContextLimits) {
+function printBudget(tokens: number, limits: ContextLimits) {
   const nextRequest = `next request about ${count(tokens)} tokens`;
   const percent = Math.round((tokens / limits.budget) * 100);
   console.log(
-    `Budget ${count(limits.budget)}, clears above ${count(limits.clearAbove)} · ${nextRequest} (${percent}%)\n`,
+    `Budget ${count(limits.budget)}, makes room above ${count(limits.clearAbove)} · ${nextRequest} (${percent}%)\n`,
   );
+}
+
+/** The next request shows a summary instead of this exchange. */
+function isSummarized(
+  { messageId }: ReplayExchange,
+  { summary }: ContextEdits,
+): boolean {
+  return summary !== null && messageId <= summary.throughMessageId;
 }
 
 function exchangeRow(
@@ -87,19 +103,22 @@ function exchangeRow(
   index: number,
   edits: ContextEdits,
 ): string[] {
+  const start = [
+    `${index + 1}`,
+    shorten(exchange.question),
+    `${exchange.steps.length}`,
+  ];
+  if (isSummarized(exchange, edits)) {
+    return [...start, "0", "summarized"];
+  }
+
   const calls = exchange.steps.flatMap((step) => step.toolCalls);
   const resultTokens = calls.reduce(
     (total, call) => total + estimateTokens(shownResult(call, edits), provider),
     0,
   );
 
-  return [
-    `${index + 1}`,
-    shorten(exchange.question),
-    `${exchange.steps.length}`,
-    count(resultTokens),
-    shownAs(calls, edits),
-  ];
+  return [...start, count(resultTokens), shownAs(calls, edits)];
 }
 
 function shownAs(calls: ReplayToolCall[], edits: ContextEdits): string {
@@ -120,6 +139,23 @@ function printClears(clears: ContextClear[], exchanges: ReplayExchange[]) {
       `${step}`,
       count(tokensBefore),
       count(tokensAfter),
+    ]),
+  );
+}
+
+function printSummaries(
+  summaries: ContextSummary[],
+  exchanges: ReplayExchange[],
+) {
+  const answerNumbers = numberAnswers(exchanges);
+
+  printTable(
+    ["summarized at answer", "step", "through answer", "words"],
+    summaries.map((summary) => [
+      answerNumbers.get(summary.messageId) ?? "-",
+      `${summary.step}`,
+      answerNumbers.get(summary.throughMessageId) ?? "-",
+      count(summary.text.split(/\s+/).length),
     ]),
   );
 }

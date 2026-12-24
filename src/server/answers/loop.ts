@@ -3,6 +3,7 @@ import { KNOBS, type SupportedModel } from "@/server/knobs";
 import {
   LlmError,
   llmClientFor,
+  textOf,
   type LlmClient,
   type LlmMessage,
   type LlmPart,
@@ -32,6 +33,10 @@ import { answerTools, runTool } from "./tools";
 /** Longer questions are almost always pasted documents, not questions. */
 const maxQuestionCharacters = 8_000;
 
+/**
+ * What the answer's own model calls used. The call that summarizes old
+ * questions is not in it, and what that used is not saved.
+ */
 export type AnswerUsage = {
   /** Model calls made, the forced last one included. */
   steps: number;
@@ -183,8 +188,9 @@ async function runSteps(run: AnswerRun): Promise<AnswerOutcome> {
       conversationId: run.conversation.id,
       messageId: run.agentMessageId,
       step,
-      provider: run.client.provider,
+      client: run.client,
       limits: run.limits,
+      signal: run.signal,
       onEvent: run.onEvent,
     });
 
@@ -328,10 +334,7 @@ function interpretTurn(turn: LlmTurn, isFinalStep: boolean): TurnDecision {
 
   // Only the last step's text is the answer: text written beside tool calls
   // ("Let me search…") streamed, but isn't stored as the answer.
-  const answer = turn.parts
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("")
-    .trim();
+  const answer = textOf(turn.parts).trim();
 
   return answer === ""
     ? { kind: "fail", error: "The model returned no answer." }

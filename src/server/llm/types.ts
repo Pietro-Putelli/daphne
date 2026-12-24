@@ -17,6 +17,13 @@ export type LlmPart =
   | { type: "tool_call"; id: string; name: string; input: unknown }
   | { type: "provider"; provider: string; data: unknown };
 
+/** The text among `parts`, joined: what a turn says, without its thinking. */
+export function textOf(parts: LlmPart[]): string {
+  return parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("");
+}
+
 export type LlmMessage =
   | { role: "user"; text: string }
   // Our instruction mid-conversation, e.g. "answer now" on the last step.

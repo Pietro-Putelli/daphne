@@ -1,14 +1,16 @@
 import type { LlmMessage, LlmToolResult } from "@/server/llm";
 import { isThinkingSent, shownResult } from "./context";
 import type { ContextEdits } from "./context-edits";
-import { finalStepNote, questionText } from "./prompt";
+import { finalStepNote, questionText, summaryBlock } from "./prompt";
 import type { ReplayExchange, ReplayStep } from "./steps";
 
 /**
  * Turns stored exchanges into the messages of the next request: each
  * question, then each step's note (on the forced last step), turn and tool
  * results. `forcedFinalNext` appends the note for the step about to run.
- * `edits` says which results show as notes and which thinking is left out.
+ * `edits` says which results show as notes and which thinking is left out. If
+ * it has a summary, `exchanges` must start after the last answer that stands
+ * in for: load them with `afterMessageId`.
  *
  * Pure, and it must stay so: the same rows, edits included, must render
  * exactly the same messages on every later request, or the replayed prefix
@@ -30,14 +32,19 @@ export function renderMessages(
   },
 ): LlmMessage[] {
   const messages: LlmMessage[] = [];
-  for (const exchange of exchanges) {
+  for (const [index, exchange] of exchanges.entries()) {
+    const question = questionText({
+      question: exchange.question,
+      askedAt: exchange.askedAt,
+      dataSourceNames,
+    });
+
+    // In the same message as the first question: a message of its own would
+    // put two user messages in a row.
+    const summary = index === 0 ? edits.summary : null;
     messages.push({
       role: "user",
-      text: questionText({
-        question: exchange.question,
-        askedAt: exchange.askedAt,
-        dataSourceNames,
-      }),
+      text: summary ? `${summaryBlock(summary)}\n\n${question}` : question,
     });
 
     for (const step of exchange.steps) {

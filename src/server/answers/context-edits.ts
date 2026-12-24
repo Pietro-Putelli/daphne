@@ -1,9 +1,12 @@
-import { getDb, parseInteger } from "@/server/db";
+import { getDb, parseInteger, parseText } from "@/server/db";
+import { parseCitedRefs } from "./citations";
+import { refLine } from "./context";
 import {
   parseMessageId,
   type ConversationId,
   type MessageId,
 } from "./conversations";
+import { loadCitedSources } from "./sources";
 import { parseToolCallId, type ToolCallId } from "./steps";
 
 // What was changed in a conversation's requests to make room. Each change is
@@ -13,7 +16,15 @@ import { parseToolCallId, type ToolCallId } from "./steps";
 export type ContextEdits = {
   /** Results of tool calls up to this one show as notes; null: none do. */
   clearedThrough: ToolCallId | null;
-  /** The request the newest edit was made for. */
+  /** What stands in for the oldest exchanges; null: nothing does. */
+  summary: {
+    /** The last answer it replaces: replay starts after it. */
+    throughMessageId: MessageId;
+    text: string;
+    /** One line per ref that `text` cites; null: it cites none. Not saved. */
+    passages: string | null;
+  } | null;
+  /** The request the newest edit was made for: older thinking is not sent. */
   lastEdit: { messageId: MessageId; step: number } | null;
 };
 
@@ -27,17 +38,59 @@ export type ContextClear = {
   tokensAfter: number;
 };
 
+export type ContextSummary = {
+  /** When: the answer and step whose request it was made for. */
+  messageId: MessageId;
+  step: number;
+  /** What: the last answer it replaces, always older than `messageId`. */
+  throughMessageId: MessageId;
+  /** As the model wrote it. */
+  text: string;
+};
+
 /** The edits the conversation's next request applies. */
 export async function loadContextEdits(
   conversationId: ConversationId,
 ): Promise<ContextEdits> {
-  const newest = (await loadClears(conversationId)).at(-1);
-  if (!newest) return { clearedThrough: null, lastEdit: null };
+  const [clears, summaries] = await Promise.all([
+    loadClears(conversationId),
+    loadSummaries(conversationId),
+  ]);
+  const clear = clears.at(-1);
+  const summary = summaries.at(-1);
+
+  const lastEdit = [clear, summary]
+    .filter((edit) => edit !== undefined)
+    .toSorted((a, b) => a.messageId - b.messageId || a.step - b.step)
+    .at(-1);
 
   return {
-    clearedThrough: newest.throughToolCallId,
-    lastEdit: { messageId: newest.messageId, step: newest.step },
+    clearedThrough: clear?.throughToolCallId ?? null,
+    summary: summary
+      ? {
+          throughMessageId: summary.throughMessageId,
+          text: summary.text,
+          passages: await citedPassages(conversationId, summary),
+        }
+      : null,
+    lastEdit: lastEdit
+      ? { messageId: lastEdit.messageId, step: lastEdit.step }
+      : null,
   };
+}
+
+/** The refs a summary cites, one line each; null: it cites none. */
+async function citedPassages(
+  conversationId: ConversationId,
+  { text, throughMessageId }: ContextSummary,
+): Promise<string | null> {
+  const sources = await loadCitedSources({
+    conversationId,
+    refs: parseCitedRefs(text),
+    throughMessageId,
+  });
+
+  return sources.length === 0 ? null : sources.map(refLine).join("\n");
 }
 
 /** Every clear in the conversation, oldest first. The newest one applies. */
@@ -76,6 +129,43 @@ export async function saveClear({
     ) VALUES (
       ${conversationId}, ${messageId}, ${step}, ${throughToolCallId},
       ${tokensBefore}, ${tokensAfter}
+    )
+  `;
+}
+
+/** Every summary in the conversation, oldest first. The newest one applies. */
+export async function loadSummaries(
+  conversationId: ConversationId,
+): Promise<ContextSummary[]> {
+  const rows = await getDb()`
+    SELECT message_id, step, through_message_id, text
+    FROM context_summaries
+    WHERE conversation_id = ${conversationId}
+    ORDER BY id
+  `;
+
+  return rows.map((row: Record<string, unknown>) => ({
+    messageId: parseMessageId(row.message_id),
+    step: parseInteger(row.step),
+    throughMessageId: parseMessageId(row.through_message_id),
+    text: parseText(row.text),
+  }));
+}
+
+/** Save it before sending the request it was made for. */
+export async function saveSummary({
+  conversationId,
+  messageId,
+  step,
+  throughMessageId,
+  text,
+}: ContextSummary & { conversationId: ConversationId }): Promise<void> {
+  await getDb()`
+    INSERT INTO context_summaries (
+      conversation_id, message_id, step, through_message_id, text
+    ) VALUES (
+      ${conversationId}, ${messageId}, ${step}, ${throughMessageId},
+      ${text}
     )
   `;
 }
