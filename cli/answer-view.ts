@@ -16,6 +16,7 @@ import {
   type AnswerOutcome,
   type AnswerUsage,
   type Citation,
+  type ContextEvent,
 } from "@/server/answers";
 
 /** What a command needs to show one answer as it runs. */
@@ -71,6 +72,12 @@ export function readingView(): AnswerView {
     last = "line";
   };
 
+  const showStep = (verb: string, detail: string) => {
+    writeLine(
+      `${styleText("cyan", verb.padEnd(verbWidth))}${styleText("dim", column.fit(detail, verbWidth))}`,
+    );
+  };
+
   const showOutcome = (outcome: AnswerOutcome) => {
     blocks.flush();
     if (last === "line") process.stdout.write("\n");
@@ -110,9 +117,9 @@ export function readingView(): AnswerView {
         blocks.write(event.delta);
       } else if (event.type === "tool") {
         const { verb, detail } = describeToolCall(event.name, event.input);
-        writeLine(
-          `${styleText("cyan", verb.padEnd(verbWidth))}${styleText("dim", column.fit(detail, verbWidth))}`,
-        );
+        showStep(verb, detail);
+      } else if (event.type === "context") {
+        showStep("context", contextChange(event));
       } else if (event.type === "tool-result" && !event.ok) {
         const { verb } = describeToolCall(event.name, undefined);
         writeLine(
@@ -132,6 +139,15 @@ export function readingView(): AnswerView {
       writeLine(styleText("yellow", text));
     },
   };
+}
+
+/** `cleared old results (13,100 → 3,600 tokens)`, for a `context` event. */
+export function contextChange({
+  tokensBefore,
+  tokensAfter,
+}: ContextEvent): string {
+  const format = (count: number) => count.toLocaleString("en-US");
+  return `cleared old results (${format(tokensBefore)} → ${format(tokensAfter)} tokens)`;
 }
 
 /**

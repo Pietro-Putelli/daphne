@@ -24,7 +24,7 @@ import {
 } from "@/server/answers";
 import { getDb } from "@/server/db";
 import { findDataSources } from "@/server/documents";
-import { readingView, type AnswerView } from "./answer-view";
+import { contextChange, readingView, type AnswerView } from "./answer-view";
 
 const usage =
   'Usage: bun run ask "<question>" (--data-source <name> [--data-source …] | --conversation <uid>)';
@@ -133,6 +133,8 @@ function plainView(): AnswerView {
       isMidLine = !event.delta.endsWith("\n");
     } else if (event.type === "tool") {
       showLine(`· ${event.name} ${shorten(JSON.stringify(event.input))}`);
+    } else if (event.type === "context") {
+      showLine(`· context ${contextChange(event)}`);
     } else if (event.type === "tool-result" && !event.ok) {
       showLine(`· ${event.name} returned an error: ${event.error}`);
     } else if (event.type === "done") {

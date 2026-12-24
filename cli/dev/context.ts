@@ -4,16 +4,26 @@
 //   bun run context <uid>
 //
 // First the size of the request the next question would build on, question by
-// question; then what each past model call was expected to hold and what the
-// provider reported. The budget and the sizes are in the answer model's tokens.
+// question, with old results as that request shows them; then each time old
+// results were cleared; then what each past model call was expected to hold
+// and what the provider reported. The budget and the sizes are in the answer
+// model's tokens.
 import {
+  contextLimits,
   estimateRequest,
   estimateTokens,
   findConversation,
+  loadClears,
   loadContextEdits,
   loadReplayRows,
   loadStepUsage,
+  shownResult,
+  type ContextClear,
+  type ContextEdits,
+  type ContextLimits,
+  type MessageId,
   type ReplayExchange,
+  type ReplayToolCall,
   type StepUsage,
 } from "@/server/answers";
 import { getDb } from "@/server/db";
@@ -43,31 +53,43 @@ try {
   } else {
     const exchanges = await loadReplayRows(conversation.id);
     const edits = await loadContextEdits(conversation.id);
+    const clears = await loadClears(conversation.id);
     const usage = await loadStepUsage(conversation.id);
 
     const tokens = estimateRequest(exchanges, { edits, provider });
-    const budget = KNOBS.contextBudgetTokens[KNOBS.answerModel];
-    const percent = Math.round((tokens / budget) * 100);
-
-    console.log(
-      `Budget ${count(budget)} · next request about ${count(tokens)} tokens (${percent}%)\n`,
-    );
+    printSummary(tokens, contextLimits(KNOBS.answerModel));
 
     printTable(
-      ["#", "question", "steps", "results, tokens"],
-      exchanges.map(exchangeRow),
+      ["#", "question", "steps", "results, tokens", "shown as"],
+      exchanges.map((exchange, index) => exchangeRow(exchange, index, edits)),
     );
     console.log();
+    if (clears.length > 0) {
+      printClears(clears, exchanges);
+      console.log();
+    }
     printSteps(usage, exchanges);
   }
 } finally {
   await getDb().close();
 }
 
-function exchangeRow(exchange: ReplayExchange, index: number): string[] {
+function printSummary(tokens: number, limits: ContextLimits) {
+  const nextRequest = `next request about ${count(tokens)} tokens`;
+  const percent = Math.round((tokens / limits.budget) * 100);
+  console.log(
+    `Budget ${count(limits.budget)}, clears above ${count(limits.clearAbove)} · ${nextRequest} (${percent}%)\n`,
+  );
+}
+
+function exchangeRow(
+  exchange: ReplayExchange,
+  index: number,
+  edits: ContextEdits,
+): string[] {
   const calls = exchange.steps.flatMap((step) => step.toolCalls);
   const resultTokens = calls.reduce(
-    (total, call) => total + estimateTokens(call.output ?? "", provider),
+    (total, call) => total + estimateTokens(shownResult(call, edits), provider),
     0,
   );
 
@@ -76,13 +98,41 @@ function exchangeRow(exchange: ReplayExchange, index: number): string[] {
     shorten(exchange.question),
     `${exchange.steps.length}`,
     count(resultTokens),
+    shownAs(calls, edits),
   ];
 }
 
-function printSteps(usage: StepUsage[], exchanges: ReplayExchange[]) {
-  const answerNumbers = new Map(
+function shownAs(calls: ReplayToolCall[], edits: ContextEdits): string {
+  const cleared = calls.filter(
+    (call) => call.output !== null && shownResult(call, edits) !== call.output,
+  );
+  if (cleared.length === 0) return "full";
+  return cleared.length === calls.length ? "cleared" : "partly cleared";
+}
+
+function printClears(clears: ContextClear[], exchanges: ReplayExchange[]) {
+  const answerNumbers = numberAnswers(exchanges);
+
+  printTable(
+    ["cleared at answer", "step", "tokens before", "after"],
+    clears.map(({ messageId, step, tokensBefore, tokensAfter }) => [
+      answerNumbers.get(messageId) ?? "-",
+      `${step}`,
+      count(tokensBefore),
+      count(tokensAfter),
+    ]),
+  );
+}
+
+/** Each succeeded answer's number in the first table. */
+function numberAnswers(exchanges: ReplayExchange[]): Map<MessageId, string> {
+  return new Map(
     exchanges.map((exchange, index) => [exchange.messageId, `${index + 1}`]),
   );
+}
+
+function printSteps(usage: StepUsage[], exchanges: ReplayExchange[]) {
+  const answerNumbers = numberAnswers(exchanges);
 
   const rows = usage.map(({ messageId, step, inputTokens, measured }) => [
     answerNumbers.get(messageId) ?? "-",
