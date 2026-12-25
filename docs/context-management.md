@@ -394,7 +394,7 @@ evaluations.
 - **Add one:** run `bun run llm --tool-test --model` with it first.
 - **Example:** GPT-6.2 Sol and Claude Opus 5.6 share one conversation.
 
-**`answerModel`**: `openai:gpt-6.2-sol` ([knobs.ts:22])
+**`answerModel`**: `anthropic:claude-opus-5-6` ([knobs.ts:22])
 
 - Writes the answers and the summaries ([fit-context.ts:35]).
 - **Why:** not recorded.

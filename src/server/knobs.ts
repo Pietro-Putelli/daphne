@@ -19,7 +19,7 @@ export const KNOBS = {
   // Model
 
   /** The model that answers. Pick one from `supportedModels`. */
-  answerModel: "openai:gpt-6.2-sol" satisfies SupportedModel,
+  answerModel: "anthropic:claude-opus-5-6" satisfies SupportedModel,
 
   /**
    * How hard the model thinks, the same for every model so they compare
