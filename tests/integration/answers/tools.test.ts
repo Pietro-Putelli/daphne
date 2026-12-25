@@ -279,3 +279,33 @@ describe("read_document", () => {
     );
   });
 });
+
+describe("open_ref", () => {
+  test("find matches words that wrap inside a Markdown quote or at a hard line break", async () => {
+    const ops = await scratchDataSource("ops");
+    await write(ops, [
+      "adr.md",
+      {
+        paragraphs: [
+          "> We accept the most obvious and gravest\n> objection to this design,",
+          "and the slower\\\nfailover that comes with it.",
+        ],
+      },
+    ]);
+    const conversation = await createConversation([ops.id]);
+    const [read] = await toolResults(conversation, {
+      name: "read_document",
+      input: { id: `${ops.name}/adr.md` },
+    });
+    const ref = read.output.match(/^<document ref="([a-z0-9]{3})"/)?.[1];
+
+    const [quoted, broken] = await toolResults(
+      conversation,
+      { name: "open_ref", input: { ref, find: "gravest objection" } },
+      { name: "open_ref", input: { ref, find: "slower failover" } },
+    );
+
+    expect(quoted.output).toEndWith("[Matches: 1.]");
+    expect(broken.output).toEndWith("[Matches: 1.]");
+  });
+});

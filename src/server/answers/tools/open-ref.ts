@@ -215,9 +215,10 @@ function findInPassage({
 /**
  * Finds `words` despite what the model can't be expected to type as the
  * document has it: case, curly quotes, a "<" that `escapeTags` changed, and
- * the space between two words, which can be a line break and an indent. Every
- * other character stands for itself: a regex written by the model could hang
- * the process.
+ * the space between two words, which can be a line break and an indent, with
+ * the ">" of a Markdown quote after it or the "\" of a hard break before it.
+ * Every other character stands for itself: a regex written by the model could
+ * hang the process.
  */
 function literalPattern(words: string): RegExp {
   const source = words
@@ -226,7 +227,7 @@ function literalPattern(words: string): RegExp {
     .replace(/['‘’]/g, "['‘’]")
     .replace(/["“”]/g, '["“”]')
     .replace(/[<‹]/g, "[<‹]")
-    .replace(/\s+/g, "\\s+");
+    .replace(/\s+/g, "\\\\?\\s+(?:>\\s*)*");
 
   return new RegExp(source, "giu");
 }
