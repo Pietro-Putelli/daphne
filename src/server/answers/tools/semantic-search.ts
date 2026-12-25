@@ -7,7 +7,7 @@ import {
 import { queryTokensError, searchLimits } from "@/server/retrieval";
 import { refsExhausted } from "../citations";
 import { parseId } from "../ids";
-import { documentOpenTag } from "./format";
+import { documentOpenTag, escapeDocumentText } from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -174,7 +174,7 @@ function documentBlock(
     return isAdjacent ? [chunk.text.trim()] : ["[…]", chunk.text.trim()];
   });
 
-  const text = parts.join("\n\n");
+  const text = escapeDocumentText(parts.join("\n\n"));
   return {
     output: `${openTag}\n${text}\n</document>`,
     source: {

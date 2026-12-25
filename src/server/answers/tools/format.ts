@@ -23,6 +23,28 @@ export function escapeAttribute(value: string): string {
 }
 
 /**
+ * Keeps `text` inside the blocks that hold it: where it would open or close
+ * one of `tags`, its "<" becomes "‹". Without it, a document could end its own
+ * block and continue as a note from the application, or start a block with a
+ * ref of its choice. One character stands for one, so lengths and offsets hold.
+ */
+export function escapeTags(text: string, tags: string[]): string {
+  const tagStart = new RegExp(
+    `<(?=\\s*(?:/\\s*)?(?:${tags.join("|")})\\b)`,
+    "gi",
+  );
+  return text.replace(tagStart, "‹");
+}
+
+/**
+ * Document text, ready to go in a `<document>` block. A tool saves it like
+ * this in its `sources` too: they hold what the model saw.
+ */
+export function escapeDocumentText(text: string): string {
+  return escapeTags(text, ["document"]);
+}
+
+/**
  * `<document ref="k3x" id="ops/runbooks/failover.md" title="Database
  * failover" updated="2026-03-04" tags="incident, db">`: opens a block of
  * document text in `semantic_search` and `read_document`. `ref` is what an

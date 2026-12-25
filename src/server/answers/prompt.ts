@@ -1,6 +1,6 @@
 import { KNOBS } from "@/server/knobs";
 import type { RefSource } from "./sources";
-import { escapeAttribute } from "./tools/format";
+import { escapeAttribute, escapeTags } from "./tools/format";
 
 // The fixed text of every answer request: the system prompt, how each
 // question is framed, and the note that forces the last step to answer.
@@ -69,7 +69,7 @@ export function summaryBlock(text: string, citedSources: RefSource[]): string {
   return `<conversation_summary>
 The earliest questions of this conversation were replaced by this summary.
 
-${text}${passagesPart}
+${escapeTags(text, ["conversation_summary"])}${passagesPart}
 </conversation_summary>`;
 }
 

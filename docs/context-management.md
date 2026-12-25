@@ -192,7 +192,7 @@ but leave 42,296, still over the limit. So the model writes a summary
 The newest questions stay word for word: as many as fit in `keptBudgetShare`, and
 always the last answered one, here Q12 ([context.ts:251]). The model writes the
 summary from the older questions and answers, without the tool results, and
-merges any earlier summary into it ([summary.ts:69]). It goes in front of Q12:
+merges any earlier summary into it ([summary.ts:73]). It goes in front of Q12:
 
 ```
 before        50 messages
@@ -248,7 +248,7 @@ No knob triggers a shrink, only the provider's error "too long" ([loop.ts:197]).
 It needs no model call. It clears the running answer's results except the newest
 step's ([fit-context.ts:133]), and replaces every earlier question with a list of
 at most 50. An earlier summary stays in front of the list, without its middle if
-it is very long ([summary.ts:106]).
+it is very long ([summary.ts:111]).
 
 The example has none, so this one comes from conversation
 `5f59fef8-2ae1-4fdd-9eb6-43946939919c`, where the error was simulated on a request
@@ -482,6 +482,9 @@ evaluations.
   running answer ([fit-context.ts:133]). Overlapping answers can break this rule.
 - **Old thinking is not sent after an edit.** It is left out of the messages
   ([replay.ts:50]) and of the estimate ([context.ts:99]).
+- **Text can't leave the block that holds it.** Where a document, a question, an
+  answer or a summary holds the tag of its own block, `<` becomes `‹`
+  ([format.ts:31]).
 
 <!-- links -->
 
@@ -507,6 +510,7 @@ evaluations.
 [fit-context.ts:178]: ../src/server/answers/fit-context.ts#L178
 [fit-context.ts:216]: ../src/server/answers/fit-context.ts#L216
 [fit-context.ts:271]: ../src/server/answers/fit-context.ts#L271
+[format.ts:31]: ../src/server/answers/tools/format.ts#L31
 [knobs.ts:10]: ../src/server/knobs.ts#L10
 [knobs.ts:22]: ../src/server/knobs.ts#L22
 [knobs.ts:28]: ../src/server/knobs.ts#L28
@@ -541,5 +545,5 @@ evaluations.
 [sources.ts:174]: ../src/server/answers/sources.ts#L174
 [steps.ts:246]: ../src/server/answers/steps.ts#L246
 [steps.ts:263]: ../src/server/answers/steps.ts#L263
-[summary.ts:69]: ../src/server/answers/summary.ts#L69
-[summary.ts:106]: ../src/server/answers/summary.ts#L106
+[summary.ts:73]: ../src/server/answers/summary.ts#L73
+[summary.ts:111]: ../src/server/answers/summary.ts#L111

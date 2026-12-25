@@ -2,7 +2,12 @@ import { findLatestRevision, loadDocumentText } from "@/server/documents";
 import { KNOBS } from "@/server/knobs";
 import { refsExhausted } from "../citations";
 import { formatId, parseId, type ParsedId } from "../ids";
-import { documentOpenTag, fitLines, sliceEnd } from "./format";
+import {
+  documentOpenTag,
+  escapeDocumentText,
+  fitLines,
+  sliceEnd,
+} from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -154,7 +159,7 @@ function readSlice({
 
   const end = sliceEnd(fullText, { offset, room });
   const footer = sliceFooter({ start: offset, end, length });
-  const slice = fullText.slice(offset, end);
+  const slice = escapeDocumentText(fullText.slice(offset, end));
   // A slice ending at a line break already ends with its "\n".
   const close = slice.endsWith("\n") ? "</document>" : "\n</document>";
   return {
@@ -203,9 +208,8 @@ function grepLines({
   for (const [index, line] of fullText.split("\n").entries()) {
     const position = line.toLowerCase().indexOf(needle);
     if (position >= 0) {
-      matches.push(
-        `L${index + 1} (offset ${lineStart}): ${matchExcerpt(line, position)}`,
-      );
+      const excerpt = escapeDocumentText(matchExcerpt(line, position));
+      matches.push(`L${index + 1} (offset ${lineStart}): ${excerpt}`);
     }
     lineStart += line.length + 1;
   }

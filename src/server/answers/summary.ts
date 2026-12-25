@@ -1,5 +1,6 @@
 import { LlmError, textOf, type LlmClient } from "@/server/llm";
 import type { ReplayExchange } from "./steps";
+import { escapeTags } from "./tools/format";
 
 // What stands in for a conversation's oldest questions: a summary written by
 // the model or, when there is no room even for that, a plain list of them.
@@ -62,6 +63,9 @@ export async function writeSummary({
   return text;
 }
 
+/** The tags that tell the parts of the text to summarize apart. */
+const partTags = ["earlier_summary", "exchange", "question", "answer"];
+
 /**
  * Only questions and answers. Tool results are left out: the answers cite what
  * they used, and `open_ref` still returns it.
@@ -74,16 +78,17 @@ function textToSummarize(
     ({ askedAt, question, answer }) =>
       `<exchange date="${askedAt.toISOString().slice(0, 10)}">
 <question>
-${question}
+${escapeTags(question, partTags)}
 </question>
 <answer>
-${answer ?? ""}
+${escapeTags(answer ?? "", partTags)}
 </answer>
 </exchange>`,
   );
 
   if (earlierSummary !== null) {
-    blocks.unshift(`<earlier_summary>\n${earlierSummary}\n</earlier_summary>`);
+    const text = escapeTags(earlierSummary, partTags);
+    blocks.unshift(`<earlier_summary>\n${text}\n</earlier_summary>`);
   }
   return blocks.join("\n\n");
 }
