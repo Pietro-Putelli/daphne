@@ -74,11 +74,12 @@ ${escapeTags(text, ["conversation_summary"])}${passagesPart}
 }
 
 /**
- * A ref and the document it points to, on one line, without its text. Escaped
- * as in the document's own tag, so a title can't close the summary around it.
+ * A ref and the document it points to, on one line, without its text. The title
+ * is escaped as in the document's own tag, so it can't close the summary around
+ * it; the id is shown as it is, as there.
  */
 export function refLine({ ref, id, title }: RefSource): string {
-  return `${ref} | ${escapeAttribute(id)} | ${escapeAttribute(title).trim()}`;
+  return `${ref} | ${id} | ${escapeAttribute(title).trim()}`;
 }
 
 /**

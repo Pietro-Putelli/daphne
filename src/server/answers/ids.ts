@@ -17,8 +17,7 @@ export type ParsedId = {
 
 /**
  * Splits `id` into a data source of `scope` and a path, or says why it can't.
- * Rejects `..` and `.` segments, empty segments (`//`), and data sources
- * outside `scope`.
+ * Rejects data sources outside `scope` and any path `isValidDocumentId` does.
  *
  * A bare data source name (`ops`) is read as its root (`ops/`): models often
  * leave the slash out, and refusing cost a whole step. It can't be mistaken
@@ -53,7 +52,7 @@ export function parseId(
   const segments = path.endsWith("/") ? path.slice(0, -1) : path;
   if (path !== "" && !isValidDocumentId(segments)) {
     return {
-      invalid: `"${id}" is not a valid id: it has an empty, "." or ".." segment.`,
+      invalid: `"${id}" is not a valid id: it has an empty, "." or ".." segment, or a character no id has.`,
     };
   }
 

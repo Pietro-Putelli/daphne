@@ -61,9 +61,11 @@ with Postgres and processes what changed.
 - **Change detection by ETag and LastModified** against the latest
   revision: unchanged objects are skipped without downloading.
 - **Skipped keys:** keys directly under `sources/`, hidden files and
-  folders (`.name`), unsupported extensions and invalid paths. Text files
-  over 5 MB and PDFs over 50 MB are reported too large without downloading;
-  any document whose extracted text exceeds 5 MB is too large as well.
+  folders (`.name`), unsupported extensions and invalid paths: an empty, `.`
+  or `..` part, or a `"`, `<`, `>` or control character, which could break the
+  tags that show ids to the model. Text files over 5 MB and PDFs over 50 MB
+  are reported too large without downloading; any document whose extracted
+  text exceeds 5 MB is too large as well.
 - **One write per file at a time** within a process: an attempt that timed
   out can't be cancelled, so the run waits for it to finish before it
   returns, and the next `--watch` run starts only after it.

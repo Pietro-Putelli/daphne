@@ -48,7 +48,8 @@ export function escapeDocumentText(text: string): string {
  * `<document ref="k3x" id="ops/runbooks/failover.md" title="Database
  * failover" updated="2026-03-04" tags="incident, db">`: opens a block of
  * document text in `semantic_search` and `read_document`. `ref` is what an
- * answer cites the block's text by.
+ * answer cites the block's text by. `id` shows as it is, so that it opens the
+ * document when sent back; `isValidDocumentId` keeps it safe here.
  */
 export function documentOpenTag({
   ref,
@@ -65,7 +66,7 @@ export function documentOpenTag({
 }): string {
   const attributes = [
     `ref="${ref}"`,
-    `id="${escapeAttribute(id)}"`,
+    `id="${id}"`,
     `title="${escapeAttribute(title)}"`,
     `updated="${formatDay(sourceUpdatedAt)}"`,
   ];

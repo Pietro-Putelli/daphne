@@ -171,9 +171,16 @@ export async function markDeleted({
 
 /**
  * Whether `documentId` is a path Daphne accepts: non-empty segments joined by
- * single "/", no leading or trailing "/", and no "." or ".." segment.
+ * single "/", no leading or trailing "/", no "." or ".." segment, and no `"`,
+ * `<`, `>` or control character.
+ *
+ * Those characters could break the tag or line that shows the model an id. Ids
+ * are refused here rather than escaped there, because the model must be able
+ * to send back exactly the id it was shown.
  */
 export function isValidDocumentId(documentId: string): boolean {
+  if (/["<>\p{Cc}]/u.test(documentId)) return false;
+
   return documentId
     .split("/")
     .every((segment) => segment !== "" && segment !== "." && segment !== "..");

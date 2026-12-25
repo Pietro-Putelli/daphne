@@ -353,7 +353,8 @@ async function listSourceFiles({
     const documentId = keyPath.slice(slash + 1);
     if (keyPath.split("/").some((segment) => segment.startsWith("."))) {
       skip("hidden file or folder");
-    } else if (!isValidDocumentId(documentId)) {
+    } else if (!isValidDocumentId(keyPath)) {
+      // The whole path: the data source's name is part of the id shown too.
       skip("invalid path");
     } else if (!isSupportedFileName(documentId)) {
       skip("unsupported file type");
