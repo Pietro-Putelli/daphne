@@ -339,16 +339,18 @@ evaluations.
 
 ### Making room
 
-**`contextBudgetTokens`**: 128,000 for OpenAI, 192,000 for Claude ([knobs.ts:51])
+**`contextBudgetTokens`**: 200,000 for OpenAI, 250,000 for Claude ([knobs.ts:53])
 
 - The size to keep every request under. The next three are shares of it.
-- **Why:** the largest size where related models still score over 80% in a
-  benchmark. Claude's is 1.5 times higher for the same amount of text.
+- **Why:** related models still do well in a benchmark at 128K and miss more at
+  256K. Claude's is higher because it needs more tokens for the same text.
+  OpenAI's also stays under 272K, where its input price doubles. Both are
+  estimates, to be adjusted based on the evals suite.
 - **Raise:** more evidence stays in view and room is made less often, but
   requests cost more and the model misses more. **Lower:** the opposite.
 - **Example:** with a budget of 20,000, room is made 12 times.
 
-**`clearAboveBudgetShare`**: 2/3 ([knobs.ts:64])
+**`clearAboveBudgetShare`**: 2/3 ([knobs.ts:66])
 
 - The limit when a question starts.
 - **Why:** the last third is room for the searches the answer will make.
@@ -356,17 +358,17 @@ evaluations.
   **Lower:** more room for each answer, but the cache is lost more often.
 - **Example:** Q3 is cleared at 16,229, over 13,333.
 
-**`keptBudgetShare`**: 0.2 ([knobs.ts:82])
+**`keptBudgetShare`**: 0.2 ([knobs.ts:84])
 
 - The newest text that a clear or a summary leaves alone.
-- **Why:** about one heavy answer's results.
+- **Why:** the results of about eight typical answers.
 - **Raise:** better follow-ups, with fewer repeated searches and calls to
   `open_ref`, but each clear frees less, so the next comes sooner. **Lower:** the
   opposite.
 - **Example:** 4,000 is less than Q2's search (7,196), so only the newest step
   stays.
 
-**`minClearBudgetShare`**: 0.15 ([knobs.ts:95])
+**`minClearBudgetShare`**: 0.15 ([knobs.ts:97])
 
 - The least a clear must free.
 - **Why:** each clear costs the cache, so a small one isn't worth it.
@@ -374,7 +376,7 @@ evaluations.
   **Lower:** more clears that cost the cache and free little.
 - **Example:** Q3's clear frees 6,928. Q14's would free 706, so it isn't made.
 
-**`charactersPerToken`**: 3 for Claude, 4.6 for OpenAI ([knobs.ts:112])
+**`charactersPerToken`**: 3 for Claude, 4.6 for OpenAI ([knobs.ts:114])
 
 - Turns the length of a text into tokens, to estimate a request's size.
 - **Why:** measured on tool results from our own documents.
@@ -387,7 +389,7 @@ evaluations.
 **`supportedModels`**: GPT-6.3 Astra, GPT-6.2 Sol and Claude Opus 5.6
 ([knobs.ts:10])
 
-- The models that `answerModel` can be. Each needs a budget ([knobs.ts:55]).
+- The models that `answerModel` can be. Each needs a budget ([knobs.ts:57]).
 - **Why:** the newest of each family.
 - **Add one:** run `bun run llm --tool-test --model` with it first.
 - **Example:** GPT-6.2 Sol and Claude Opus 5.6 share one conversation.
@@ -418,7 +420,7 @@ evaluations.
 
 ### Research and indexing
 
-**`maxToolSteps`**: 32 ([knobs.ts:126])
+**`maxToolSteps`**: 32 ([knobs.ts:128])
 
 - The most tool steps before the model must answer.
 - **Why:** high on purpose, to see how many steps questions need.
@@ -427,7 +429,7 @@ evaluations.
   system prompt states the number.
 - **Example:** no answer uses more than 2.
 
-**`searchChunksPerStep`**: 16 ([knobs.ts:133])
+**`searchChunksPerStep`**: 16 ([knobs.ts:135])
 
 - The **chunks**, pieces of a document, that one step's searches share.
 - **Why:** about 8,000 tokens a step. Shares are rounded up, so three searches
@@ -436,7 +438,7 @@ evaluations.
   opposite, and more searches.
 - **Example:** Q1's search gets all 16. Q10's two searches get 8 each.
 
-**`maxToolOutputCharacters`**: 8,000 ([knobs.ts:141])
+**`maxToolOutputCharacters`**: 8,000 ([knobs.ts:143])
 
 - The most that one `read_document`, `open_ref`, `find_documents` or
   `list_folder` returns. `semantic_search` has no such limit.
@@ -447,7 +449,7 @@ evaluations.
 - **Example:** `r6u` has 32,006 characters. Without `find`, `open_ref` returns the
   first 7,167, up to the end of a line, and says where to continue.
 
-**`defaultChunkTokens`**: 512 ([knobs.ts:150])
+**`defaultChunkTokens`**: 512 ([knobs.ts:152])
 
 - The chunk size of new data sources. Existing ones keep theirs.
 - **Why:** small enough that a chunk stays about one topic, big enough for a full
@@ -517,16 +519,16 @@ evaluations.
 [knobs.ts:22]: ../src/server/knobs.ts#L22
 [knobs.ts:28]: ../src/server/knobs.ts#L28
 [knobs.ts:31]: ../src/server/knobs.ts#L31
-[knobs.ts:51]: ../src/server/knobs.ts#L51
-[knobs.ts:55]: ../src/server/knobs.ts#L55
-[knobs.ts:64]: ../src/server/knobs.ts#L64
-[knobs.ts:82]: ../src/server/knobs.ts#L82
-[knobs.ts:95]: ../src/server/knobs.ts#L95
-[knobs.ts:112]: ../src/server/knobs.ts#L112
-[knobs.ts:126]: ../src/server/knobs.ts#L126
-[knobs.ts:133]: ../src/server/knobs.ts#L133
-[knobs.ts:141]: ../src/server/knobs.ts#L141
-[knobs.ts:150]: ../src/server/knobs.ts#L150
+[knobs.ts:53]: ../src/server/knobs.ts#L53
+[knobs.ts:57]: ../src/server/knobs.ts#L57
+[knobs.ts:66]: ../src/server/knobs.ts#L66
+[knobs.ts:84]: ../src/server/knobs.ts#L84
+[knobs.ts:97]: ../src/server/knobs.ts#L97
+[knobs.ts:114]: ../src/server/knobs.ts#L114
+[knobs.ts:128]: ../src/server/knobs.ts#L128
+[knobs.ts:135]: ../src/server/knobs.ts#L135
+[knobs.ts:143]: ../src/server/knobs.ts#L143
+[knobs.ts:152]: ../src/server/knobs.ts#L152
 [loop.ts:197]: ../src/server/answers/loop.ts#L197
 [loop.ts:201]: ../src/server/answers/loop.ts#L201
 [loop.ts:288]: ../src/server/answers/loop.ts#L288

@@ -34,24 +34,26 @@ export const KNOBS = {
 
   /**
    * The size to keep an answer's requests under, in the model's own tokens.
-   * Models miss more as requests grow. 128K is the largest size this benchmark
-   * tests where the newest relatives of our models score over 80% even at the
-   * low end of the error margin. At 128K, GPT-5.6 Sol scores 92% and Opus 5
-   * 91%; at 256K, 84% and 66%. The 80% is our choice.
+   * Models miss more as requests grow. At 128K, GPT-5.6 Sol scores 92% and
+   * Opus 5 91%; at 256K, 84% and 66%. The budgets sit between the two sizes.
    * https://contextarena.ai/?needles=8&models=openai/gpt-5.6-sol%7Cmax,anthropic/claude-opus-5%7Cmax
    *
    * The benchmark's tokens are about the size of OpenAI's. Claude needs about
-   * 1.5 times as many for the same text (see `charactersPerToken`), so its
-   * budget is 128K × 1.5: the same amount of text.
+   * 1.5 times as many for the same text (see `charactersPerToken`), so its 250K
+   * is about 165K there.
    *
-   * This is an estimation; the evals are responsible for adjusting it. Our own
+   * Keep OpenAI's well under 272K: above it, the whole request's input costs
+   * twice as much.
+   * https://developers.openai.com/api/docs/models/gpt-6.3-astra
+   *
+   * These are estimates, to be adjusted based on the evals suite. Our own
    * models aren't in the benchmark yet, their relatives ran at max effort, and
    * no Astra was tested, so it borrows Sol's budget.
    */
   contextBudgetTokens: {
-    "openai:gpt-6.3-astra": 128_000,
-    "openai:gpt-6.2-sol": 128_000,
-    "anthropic:claude-opus-5-6": 192_000,
+    "openai:gpt-6.3-astra": 200_000,
+    "openai:gpt-6.2-sol": 200_000,
+    "anthropic:claude-opus-5-6": 250_000,
   } satisfies Record<SupportedModel, number>,
 
   /**
@@ -71,26 +73,26 @@ export const KNOBS = {
    *
    * Higher keeps more evidence at hand for follow-ups. Lower removes more at
    * once, so the next time comes later; each time costs the cache and the
-   * model's earlier thinking. A starting guess: 20% of 128K is 25,600 tokens,
-   * one heavy answer's results or about five typical ones'. Raise it if the
-   * evals show weak follow-ups, or many calls to `open_ref`.
+   * model's earlier thinking. A starting guess: 20% of 200K is 40,000 tokens,
+   * the results of about eight typical answers. Raise it if the evals show
+   * weak follow-ups, or many calls to `open_ref`.
    *
-   * Example: a question starts at 90K, 60K of it tool results. The newest 25K
-   * of results stay, the older 35K become short notes, and the request drops
-   * to about 55K.
+   * Example: a question starts at 140K, 95K of it tool results. The newest 40K
+   * of results stay, the older 55K become short notes, and the request drops
+   * to about 85K.
    */
   keptBudgetShare: 0.2,
 
   /**
    * The least share of the budget that a clear must free to be worth what it
-   * costs: 15% of 128K is 19,200 tokens, over two steps of searches. When it
+   * costs: 15% of 200K is 30,000 tokens, over three steps of searches. When it
    * can't free that much, a new question gets the oldest questions summarized
    * instead, and an answer already under way must finish with what it has. A
    * starting guess.
    *
-   * Example: a question starts at 90K. With 60K of tool results, a clear keeps
-   * the newest 25K and frees 35K: over 19K, so it clears. With 35K of results
-   * it would free only 10K, so the oldest questions are summarized.
+   * Example: a question starts at 140K. With 95K of tool results, a clear keeps
+   * the newest 40K and frees 55K: over 30K, so it clears. With 60K of results
+   * it would free only 20K, so the oldest questions are summarized.
    */
   minClearBudgetShare: 0.15,
 

@@ -133,10 +133,10 @@ all in `src/server/knobs.ts`:
 
 | Limit                                        | Share | OpenAI tokens | Claude tokens |
 | -------------------------------------------- | ----- | ------------- | ------------- |
-| Budget: the size to keep every request under | 1     | 128,000       | 192,000       |
-| A new question over this makes room first    | 2/3   | 85,333        | 128,000       |
-| The newest text a clear or a summary keeps   | 1/5   | 25,600        | 38,400        |
-| The least a clear must free                  | 15%   | 19,200        | 28,800        |
+| Budget: the size to keep every request under | 1     | 200,000       | 250,000       |
+| A new question over this makes room first    | 2/3   | 133,333       | 166,666       |
+| The newest text a clear or a summary keeps   | 1/5   | 40,000        | 50,000        |
+| The least a clear must free                  | 15%   | 30,000        | 37,500        |
 
 1. **Clear old tool results.** All but the newest become a short note that
    keeps their refs. The model can repeat a fact it already cited without
