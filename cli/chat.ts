@@ -1,9 +1,11 @@
 // An interactive chat with the answer agent, for trying it by hand:
 //
 //   bun run chat [--data-source <name> …]   (or make chat [DATA_SOURCES="a b"])
+//   bun run chat --conversation <uid>       (or make chat CONVERSATION=<uid>)
 //
 // Each run starts a new conversation, over every data source unless some are
-// named, and every question goes into it. Answers show in reading mode
+// named, or continues the one given, over its own data sources. Every question
+// goes into it, and quitting prints its uid. Answers show in reading mode
 // (cli/answer-view.ts), like `bun run ask` in a terminal. Ctrl-C cancels an
 // answer and returns to the prompt; Ctrl-C or Ctrl-D at an empty prompt
 // quits. A local test tool: `bun run ask` stays the one-shot command the
@@ -13,6 +15,8 @@ import { parseArgs, styleText } from "node:util";
 import {
   answerQuestion,
   createConversation,
+  findConversation,
+  loadConversationScope,
   questionError,
   type AnswerOutcome,
   type Conversation,
@@ -28,9 +32,19 @@ import { readingView } from "./answer-view";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
-  options: { "data-source": { type: "string", multiple: true } },
+  options: {
+    "data-source": { type: "string", multiple: true },
+    conversation: { type: "string" },
+  },
 });
+
 const names = values["data-source"] ?? [];
+if (names.length > 0 && values.conversation !== undefined) {
+  console.error(
+    "Usage: bun run chat [--data-source <name> … | --conversation <uid>]",
+  );
+  process.exit(2);
+}
 
 const prompt = `${styleText(["bold", "cyan"], "you ›")} `;
 const history: string[] = [];
@@ -42,7 +56,24 @@ try {
 }
 
 async function chat() {
-  const dataSources = await chatDataSources();
+  // Without a uid, created at the first question, so quitting at once leaves
+  // nothing.
+  let conversation: Conversation | null = null;
+
+  if (values.conversation !== undefined) {
+    conversation = await findConversation(values.conversation);
+    if (!conversation) {
+      console.error(
+        styleText("yellow", `No conversation ${values.conversation}.`),
+      );
+      process.exitCode = 1;
+      return;
+    }
+  }
+
+  const dataSources = conversation
+    ? await loadConversationScope(conversation)
+    : await chatDataSources();
   if (!dataSources) return;
 
   console.log(
@@ -51,9 +82,6 @@ async function chat() {
       `Asking ${dataSources.map((dataSource) => dataSource.name).join(", ")} with ${KNOBS.answerModel}. Ctrl-C cancels an answer; Ctrl-C or Ctrl-D at an empty prompt quits.\n`,
     ),
   );
-
-  // Created at the first question, so quitting at once leaves nothing.
-  let conversation: Conversation | null = null;
 
   for (;;) {
     const question = await readQuestion();
@@ -70,6 +98,15 @@ async function chat() {
       dataSources.map((dataSource) => dataSource.id),
     );
     await answerOnce(conversation, question);
+  }
+
+  if (conversation) {
+    console.log(
+      styleText(
+        "dim",
+        `\nContinue with make chat CONVERSATION=${conversation.uid}`,
+      ),
+    );
   }
 }
 

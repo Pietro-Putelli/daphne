@@ -17,6 +17,7 @@ help:
 	@echo "make dev-data             upload the sample docs and ingest them (calls the embedding API)"
 	@echo "make chat                 chat with the answer agent over every data source"
 	@echo "make chat DATA_SOURCES=\"a b\"  the same, over only those"
+	@echo "make chat CONVERSATION=uid  continue a conversation (quitting chat prints its uid)"
 
 services:
 	bun run test:services
@@ -50,10 +51,11 @@ dev-data: dev-services
 	bun run storage:seed
 	bun run ingest
 
-# Each run starts a new conversation. The names reach the shell through the
-# environment ("$$DATA_SOURCES"), not pasted into the command line, so quotes
-# or "$" in them can't break it.
+# Each run starts a new conversation, unless CONVERSATION names one. The values
+# reach the shell through the environment ("$$DATA_SOURCES"), not pasted into
+# the command line, so quotes or "$" in them can't break it.
 chat:
 	@$(MAKE) --no-print-directory dev-services
 	@set -f; set --; for name in $$DATA_SOURCES; do set -- "$$@" --data-source "$$name"; done; \
+	if [ -n "$$CONVERSATION" ]; then set -- "$$@" --conversation "$$CONVERSATION"; fi; \
 	exec bun run --silent chat "$$@"
