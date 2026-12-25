@@ -1,7 +1,7 @@
 import { KNOBS } from "@/server/knobs";
 import { formatId } from "../ids";
 import { findSource } from "../sources";
-import { documentOpenTag, sliceEnd } from "./format";
+import { characterBoundary, documentOpenTag, sliceEnd } from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -136,7 +136,8 @@ function readPassage({
 
 /**
  * The text around each match, in passage order. A match the last excerpt
- * already shows gets none of its own.
+ * already shows gets none of its own, and one close to it makes it longer, so
+ * no text shows twice.
  *
  * It gives no line numbers or offsets, unlike `read_document`'s grep: they
  * would count from the start of the passage, and `read_document` would read
@@ -155,26 +156,30 @@ function findInPassage({
   text: string;
   find: string;
 }): ToolResult {
-  const excerpts: string[] = [];
-  let shownThrough = 0;
+  const excerpts: { start: number; end: number }[] = [];
+  let excerptsLeft = maxExcerpts;
   let matchCount = 0;
   let hiddenCount = 0;
 
   for (const { index, 0: match } of text.matchAll(literalPattern(find))) {
-    const matchEnd = index + match.length;
     matchCount += 1;
 
-    if (matchEnd > shownThrough && excerpts.length < maxExcerpts) {
-      const roomAround = Math.max(0, excerptCharacters - match.length);
-      const start = Math.max(0, index - Math.floor(roomAround / 2));
-      const end = start + excerptCharacters;
-      excerpts.push(
-        `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`,
-      );
-      shownThrough = end;
-    } else if (matchEnd > shownThrough) {
+    const last = excerpts.at(-1);
+    if (last && index + match.length <= last.end) continue;
+
+    if (excerptsLeft === 0) {
       hiddenCount += 1;
+      continue;
     }
+    excerptsLeft -= 1;
+
+    const roomAround = Math.max(0, excerptCharacters - match.length);
+    const from = Math.max(0, index - Math.floor(roomAround / 2));
+    const start = characterBoundary(text, from);
+    const end = characterBoundary(text, from + excerptCharacters);
+
+    if (last && start <= last.end) last.end = end;
+    else excerpts.push({ start, end });
   }
 
   if (matchCount === 0) {
@@ -184,7 +189,12 @@ function findInPassage({
     };
   }
 
-  const block = passageBlock(openTag, excerpts.join("\n\n[…]\n\n"));
+  const shown = excerpts.map(({ start, end }) => {
+    const before = start > 0 ? "…" : "";
+    const after = end < text.length ? "…" : "";
+    return `${before}${text.slice(start, end)}${after}`;
+  });
+  const block = passageBlock(openTag, shown.join("\n\n[…]\n\n"));
   const footer =
     hiddenCount === 0
       ? `[Matches: ${matchCount}.]`

@@ -126,7 +126,12 @@ export function sliceEnd(
   const lineEnd = text.lastIndexOf("\n", end - 1) + 1;
   if (lineEnd > offset + room * 0.8) return lineEnd;
 
-  const lastCode = text.charCodeAt(end - 1);
-  const isHighSurrogate = lastCode >= 0xd800 && lastCode <= 0xdbff;
-  return isHighSurrogate ? end - 1 : end;
+  return characterBoundary(text, end);
+}
+
+/** `index`, or one less when a cut there would split a surrogate pair. */
+export function characterBoundary(text: string, index: number): number {
+  const codeBefore = text.charCodeAt(index - 1);
+  const isHighSurrogate = codeBefore >= 0xd800 && codeBefore <= 0xdbff;
+  return isHighSurrogate ? index - 1 : index;
 }
