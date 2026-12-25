@@ -133,8 +133,8 @@ export const KNOBS = {
   searchChunksPerStep: 16,
 
   /**
-   * The most one `read_document`, `find_documents` or `list_folder` call
-   * returns, footer included. `semantic_search` has no cap of its own:
+   * The most one `read_document`, `open_ref`, `find_documents` or `list_folder`
+   * call returns, footer included. `semantic_search` has no cap of its own:
    * `searchChunksPerStep` bounds it. Try 16,000 first if the evals show the
    * model paging through documents.
    */

@@ -94,11 +94,17 @@ was found returns `No document …; it may have been deleted.`
 
 ### `open_ref`
 
-- **Input:** `ref`, one shown earlier in the conversation.
+- **Input:** `ref`, one shown earlier in the conversation; `find?`, words to
+  look for, or `offset?`.
 - **How:** reads the text saved in `sources` when the ref was first shown,
-  never the document as it is now.
-- **Output:** the same block under the same ref, whole. An unknown ref returns
-  `No ref "zzz" in this conversation.`
+  never the document as it is now. `find` is literal, and ignores case, curly
+  quotes and line breaks.
+- **Output:** a block under the same ref, at most 8,000 characters. With
+  `find`, about 1,000 characters around each of the first matches, at most five
+  excerpts, then `[Matches: 3.]`.
+  Without it, the passage, in slices when it is longer:
+  `[Characters 0–7167 of 32006 in this passage. Continue with offset 7167, or use find.]`
+  An unknown ref returns `No ref "zzz" in this conversation.`
 
 ## Citations
 
@@ -277,9 +283,10 @@ nothing: it adds a row that says what later requests leave out.
 
 - **Why:** the model asked for them and hasn't answered from them yet.
 - **Cost:** one step can go over the budget. In a check with a budget of 20,000
-  tokens, the model reopened seven passages at once and sent 46,000.
-- **Revisit:** if that happens at the real budget, return long passages from
-  `open_ref` in slices.
+  tokens, the model reopened seven passages at once and sent 46,000. Since then,
+  `open_ref` returns at most 8,000 characters a call.
+- **Revisit:** if that happens at the real budget, limit what one step's calls
+  return together.
 
 ### Refs unique in a conversation, reserved before tools run
 

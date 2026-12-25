@@ -289,7 +289,15 @@ function describeToolCall(
     };
   }
   if (name === "open_ref") {
-    return { verb: "reopen", detail: parts(text("ref")) };
+    const find = quoted("find");
+    return {
+      verb: "reopen",
+      detail: parts(
+        text("ref"),
+        find === null ? null : `find ${find}`,
+        labelled("from", "offset"),
+      ),
+    };
   }
   return {
     verb: name,
