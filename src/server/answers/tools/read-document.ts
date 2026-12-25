@@ -2,7 +2,7 @@ import { findLatestRevision, loadDocumentText } from "@/server/documents";
 import { KNOBS } from "@/server/knobs";
 import { refsExhausted } from "../citations";
 import { formatId, parseId, type ParsedId } from "../ids";
-import { documentOpenTag, fitLines } from "./format";
+import { documentOpenTag, fitLines, sliceEnd } from "./format";
 import {
   isInvalid,
   readInputObject,
@@ -122,10 +122,8 @@ async function readDocument(
 type SourceWithoutText = Omit<ToolSource, "text">;
 
 /**
- * One slice from `offset`, as long as the cap allows. It ends after a line
- * break when one falls in the slice's last fifth, so a slice rarely stops
- * mid-word, and never inside a surrogate pair. The footer names the exact
- * offset to continue from.
+ * One slice from `offset`, as long as the cap allows. The footer names the
+ * exact offset to continue from.
  */
 function readSlice({
   id,
@@ -154,13 +152,7 @@ function readSlice({
     KNOBS.maxToolOutputCharacters -
     `${openTag}\n\n</document>\n${longestFooter}`.length;
 
-  let end = Math.min(length, offset + room);
-  if (end < length) {
-    const lineEnd = fullText.lastIndexOf("\n", end - 1) + 1;
-    if (lineEnd > offset + room * 0.8) end = lineEnd;
-    else if (isHighSurrogate(fullText.charCodeAt(end - 1))) end -= 1;
-  }
-
+  const end = sliceEnd(fullText, { offset, room });
   const footer = sliceFooter({ start: offset, end, length });
   const slice = fullText.slice(offset, end);
   // A slice ending at a line break already ends with its "\n".
@@ -184,10 +176,6 @@ function sliceFooter({
   return end < length
     ? `[Characters ${start}–${end} of ${length}. Continue with offset ${end}.]`
     : `[End of document: ${length} characters.]`;
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
 }
 
 /**

@@ -88,3 +88,23 @@ export function fitLines(
   }
   throw new Error("The footer alone is over the output cap.");
 }
+
+/**
+ * Where a slice of `text` that starts at `offset` ends, at most `room`
+ * characters later: after a line break when one falls in the slice's last
+ * fifth, so a slice rarely stops mid-word, and never inside a surrogate pair.
+ */
+export function sliceEnd(
+  text: string,
+  { offset, room }: { offset: number; room: number },
+): number {
+  const end = offset + room;
+  if (end >= text.length) return text.length;
+
+  const lineEnd = text.lastIndexOf("\n", end - 1) + 1;
+  if (lineEnd > offset + room * 0.8) return lineEnd;
+
+  const lastCode = text.charCodeAt(end - 1);
+  const isHighSurrogate = lastCode >= 0xd800 && lastCode <= 0xdbff;
+  return isHighSurrogate ? end - 1 : end;
+}
