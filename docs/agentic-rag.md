@@ -100,7 +100,7 @@ was found returns `No document …; it may have been deleted.`
   look for, or `offset?`.
 - **How:** reads the text saved in `sources` when the ref was first shown,
   never the document as it is now. `find` is literal, and ignores case, curly
-  quotes and line breaks.
+  quotes and how the words are spaced or wrapped.
 - **Output:** a block under the same ref, at most 8,000 characters. With
   `find`, about 1,000 characters around each of the first matches, at most five
   excerpts, then `[Matches: 3.]`.
