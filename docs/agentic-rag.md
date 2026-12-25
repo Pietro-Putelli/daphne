@@ -137,7 +137,8 @@ all in `src/server/knobs.ts`:
 
 1. **Clear old tool results.** All but the newest become a short note that
    keeps their refs. The model can repeat a fact it already cited without
-   reading the passage again, and `open_ref` brings back the words to quote:
+   reading the passage again, and `open_ref` brings back the words to quote
+   ([example](context-management.md#using-a-cleared-passage-again)):
 
    ```
    [Removed to save space. You can still cite these refs for facts your earlier answers gave. To quote one, call open_ref with find:]

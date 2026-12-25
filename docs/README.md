@@ -33,6 +33,8 @@ answer:  question → make room if the conversation is long → agent loop (sear
 3. [Search](search.md): from a question to cited passages.
 4. [Agentic RAG](agentic-rag.md): the agent loop, its tools, citations, and
    how a conversation is replayed to the model, however long it gets.
+5. [Context management](context-management.md): how a long conversation stays
+   within the model's budget, with a real example.
 
 ## Principles behind every decision
 
