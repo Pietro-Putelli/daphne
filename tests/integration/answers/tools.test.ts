@@ -102,6 +102,40 @@ function shownText(output: string): string {
   return text;
 }
 
+/**
+ * Makes `call` again and again, each time from the offset that the last
+ * result's footer gives, and returns the text of all the slices joined.
+ */
+async function readInSlices(
+  conversation: Conversation,
+  { name, input }: { name: string; input: object },
+): Promise<string> {
+  let text = "";
+  let offset = 0;
+
+  // Bounded, so an offset that doesn't move on fails instead of hanging.
+  for (let slices = 0; slices < 10; slices++) {
+    const [{ output }] = await toolResults(conversation, {
+      name,
+      input: { ...input, offset },
+    });
+    expect(output.length).toBeLessThanOrEqual(8_000);
+
+    const block = output.match(/^<document [^>]*>\n([\s\S]*)<\/document>\n/);
+    if (block === null) throw new Error(`Not a document block: ${output}`);
+    const next = output.match(/ Continue with offset (\d+)/)?.[1];
+    const total = output.match(/\[End of \w+: (\d+) characters\.\]$/)?.[1];
+
+    // A block adds a line break when its text doesn't end with one.
+    const end = Number(next ?? total);
+    text += block[1].slice(0, end - offset);
+    if (next === undefined) return text;
+
+    offset = end;
+  }
+  throw new Error("The slices never reached the end.");
+}
+
 describe("data sources", () => {
   test("no tool shows anything from a data source outside the conversation", async () => {
     const ops = await scratchDataSource("ops");
@@ -281,31 +315,95 @@ describe("read_document", () => {
 });
 
 describe("open_ref", () => {
-  test("find matches words that wrap inside a Markdown quote or at a hard line break", async () => {
+  /** The ref of the result's first block. */
+  function refIn({ output }: LlmToolResult): string {
+    const ref = output.match(/^<document ref="([a-z0-9]{3})"/)?.[1];
+    if (ref === undefined) throw new Error(`No ref in: ${output}`);
+
+    return ref;
+  }
+
+  test("find ignores case, curly quotes and how words wrap, and takes every other character as it is", async () => {
     const ops = await scratchDataSource("ops");
     await write(ops, [
-      "adr.md",
+      "origin.md",
       {
+        // A Markdown quote: a line inside it may start with ">" or not.
         paragraphs: [
-          "> We accept the most obvious and gravest\n> objection to this design,",
-          "and the slower\\\nfailover that comes with it.",
+          "> He calls it “the most obvious\n> and gravest objection” to\n  Darwin’s theory (v2.1)*.",
         ],
       },
     ]);
     const conversation = await createConversation([ops.id]);
     const [read] = await toolResults(conversation, {
       name: "read_document",
-      input: { id: `${ops.name}/adr.md` },
+      input: { id: `${ops.name}/origin.md` },
     });
-    const ref = read.output.match(/^<document ref="([a-z0-9]{3})"/)?.[1];
 
-    const [quoted, broken] = await toolResults(
+    const find = (words: string) => ({
+      name: "open_ref",
+      input: { ref: refIn(read), find: words },
+    });
+    const [forgiving, literal, notARegex] = await toolResults(
       conversation,
-      { name: "open_ref", input: { ref, find: "gravest objection" } },
-      { name: "open_ref", input: { ref, find: "slower failover" } },
+      find(`"The MOST obvious and gravest objection" to darwin's`),
+      find("(v2.1)*"),
+      find("v2.*|v2x1"),
     );
 
-    expect(quoted.output).toEndWith("[Matches: 1.]");
-    expect(broken.output).toEndWith("[Matches: 1.]");
+    // The words come back as the document has them, to quote from.
+    for (const { output } of [forgiving, literal]) {
+      expect(output).toContain("obvious\n> and gravest objection”");
+      expect(output).toEndWith("[Matches: 1.]");
+    }
+    expect(notARegex.isError).toBe(false);
+    expect(notARegex.output).not.toContain("<document");
+  });
+
+  test("a long text comes back whole, slice by slice, and find never returns all of it", async () => {
+    // A slice ends at a line break if it can, but one line is longer than one.
+    const shortLines = Array.from(
+      { length: 300 },
+      (_, i) => `Line ${i + 1}: check the gauge, then write its value down.`,
+    );
+    const longLine = Array.from({ length: 900 }, (_, i) => `gauge ${i}`);
+    const lines = shortLines.toSpliced(150, 0, longLine.join(" "));
+
+    const ops = await scratchDataSource("ops");
+    await write(ops, ["long.md", { paragraphs: lines }]);
+    const conversation = await createConversation([ops.id]);
+
+    const document = await readInSlices(conversation, {
+      name: "read_document",
+      input: { id: `${ops.name}/long.md` },
+    });
+    // The text starts with a title line of its own, before the paragraphs.
+    expect(document.slice(document.indexOf("\n") + 1)).toBe(
+      `${lines.join("\n")}\n`,
+    );
+
+    // Only a search returns a passage longer than a slice.
+    const [found] = await toolResults(conversation, {
+      name: "semantic_search",
+      input: { query: "Which value of the gauge do I write down?" },
+    });
+    const ref = refIn(found);
+    const passage = found.output.slice(
+      found.output.indexOf("\n") + 1,
+      found.output.lastIndexOf("\n</document>"),
+    );
+    expect(passage.length).toBeGreaterThan(16_000);
+    expect(
+      await readInSlices(conversation, { name: "open_ref", input: { ref } }),
+    ).toBe(passage);
+
+    const [everywhere, pastTheEnd] = await toolResults(
+      conversation,
+      { name: "open_ref", input: { ref, find: "gauge" } },
+      { name: "open_ref", input: { ref, offset: passage.length } },
+    );
+    expect(everywhere.output.length).toBeLessThanOrEqual(8_000);
+    expect(everywhere.output).toContain("gauge");
+    expect(pastTheEnd.isError).toBe(true);
   });
 });
