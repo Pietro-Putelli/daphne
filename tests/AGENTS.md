@@ -26,6 +26,9 @@ and which shared helper to use.
 - `fake-model.ts`: `fakeModel`, a scripted model for tests that ask real
   questions with `answerQuestion`, and the requests it was sent; `toolTurn`
   and `answerTurn` build its turns.
+- `knobs.ts`: `setContextBudget`, a small context budget for tests that fill
+  it, with the shares at which room is made fixed so that tuning them breaks
+  no test.
 - `fake-bucket.ts`: `installFakeBucket`, an in-memory S3 bucket for every
   test that ingests or writes documents (each upsert writes a processed
   copy). It uses `mock.module`, so call it once at the top of the file.
