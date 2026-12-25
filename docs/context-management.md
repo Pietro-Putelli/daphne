@@ -75,8 +75,8 @@ terminal      search  "Darwin On the Origin of Species imperfection of the geolo
 
 A clear turns every result up to one tool call into a note. The newest results
 stay: as many as fit in `keptBudgetShare`, and always those of the newest step
-([context.ts:218]). Errors stay too, and so do results shorter than their note
-([context.ts:154]).
+([context.ts:223]). Errors stay too, and so do results shorter than their note
+([context.ts:159]).
 
 > Q3: "Which difficulty did he think could be fatal to his theory?"
 
@@ -190,7 +190,7 @@ but leave 42,296, still over the limit. So the model writes a summary
 ([fit-context.ts:216], [fit-context.ts:96]).
 
 The newest questions stay word for word: as many as fit in `keptBudgetShare`, and
-always the last answered one, here Q12 ([context.ts:251]). The model writes the
+always the last answered one, here Q12 ([context.ts:256]). The model writes the
 summary from the older questions and answers, without the tool results, and
 merges any earlier summary into it ([summary.ts:73]). It goes in front of Q12:
 
@@ -287,7 +287,7 @@ conversations ─< messages ─< message_steps ─< tool_calls ─< sources
 
 [Agentic RAG](agentic-rag.md#the-data) describes the other tables. **Thinking**
 is the reasoning that a model writes before it answers. Later requests send it
-back, but only until an edit changes the text before it ([context.ts:137]).
+back, but only until an edit changes the text before it ([context.ts:142]).
 
 **`context_edits`** has one row each time room was made
 ([0005_context_edits.sql:4]). Each row repeats everything that is left out, so
@@ -466,7 +466,7 @@ evaluations.
   the tools, a note's wording and the names of data sources ([replay.ts:17]).
 - **Nothing is deleted.** Making room is one `INSERT` ([context-edits.ts:98]).
   Notes are made while the request is built, and the full text stays in
-  `tool_calls` ([context.ts:154]).
+  `tool_calls` ([context.ts:159]).
 - **The user never has to make room.** A question goes ahead even when no room
   can be made ([fit-context.ts:95]), and a failed summary is logged and skipped
   ([fit-context.ts:271]). When "too long" comes back after the retry, only that
@@ -478,10 +478,12 @@ evaluations.
 - **`open_ref` never shows another conversation's text.** It looks only in this
   conversation ([sources.ts:137]) and in its data sources ([open-ref.ts:82]).
 - **The results the model is about to read always stay.** A clear never touches
-  the newest step ([context.ts:218]), and a shrink keeps the newest step of the
+  the newest step ([context.ts:223]), and a shrink keeps the newest step of the
   running answer ([fit-context.ts:133]). Overlapping answers can break this rule.
 - **Old thinking is not sent after an edit.** It is left out of the messages
-  ([replay.ts:50]) and of the estimate ([context.ts:99]).
+  ([replay.ts:50]) and of the estimate ([context.ts:99]). Overlapping answers can
+  break this rule too: "old" goes by the order of the answers, not by time
+  ([context.ts:142]).
 - **Text can't leave the block that holds it.** Where a document, a question, an
   answer or a summary holds the tag of its own block, `<` becomes `‹`
   ([format.ts:31]).
@@ -497,10 +499,10 @@ evaluations.
 [context-edits.ts:98]: ../src/server/answers/context-edits.ts#L98
 [context.ts:98]: ../src/server/answers/context.ts#L98
 [context.ts:99]: ../src/server/answers/context.ts#L99
-[context.ts:137]: ../src/server/answers/context.ts#L137
-[context.ts:154]: ../src/server/answers/context.ts#L154
-[context.ts:218]: ../src/server/answers/context.ts#L218
-[context.ts:251]: ../src/server/answers/context.ts#L251
+[context.ts:142]: ../src/server/answers/context.ts#L142
+[context.ts:159]: ../src/server/answers/context.ts#L159
+[context.ts:223]: ../src/server/answers/context.ts#L223
+[context.ts:256]: ../src/server/answers/context.ts#L256
 [fit-context.ts:35]: ../src/server/answers/fit-context.ts#L35
 [fit-context.ts:69]: ../src/server/answers/fit-context.ts#L69
 [fit-context.ts:95]: ../src/server/answers/fit-context.ts#L95

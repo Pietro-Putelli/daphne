@@ -133,6 +133,11 @@ function readableText(step: ReplayStep): string {
  * that `estimateRequest` doesn't count them, and so that a drop Anthropic
  * reports always means something else changed. OpenAI would still read them:
  * leaving them out there too keeps one rule for every provider.
+ *
+ * "Before" means an older answer or an earlier step, not an earlier time. When
+ * two answers run at once and one makes an edit, the other's thinking can be
+ * sent although it is stale, or left out although it isn't: a step doesn't
+ * record which edit its request had.
  */
 export function isThinkingSent(
   messageId: MessageId,
