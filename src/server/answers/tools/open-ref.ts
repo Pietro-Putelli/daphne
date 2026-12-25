@@ -155,23 +155,18 @@ function findInPassage({
   text: string;
   find: string;
 }): ToolResult {
-  const searchedText = foldForSearch(text);
-  const words = foldForSearch(find.trim());
-  const charactersBefore = Math.floor((excerptCharacters - words.length) / 2);
-
   const excerpts: string[] = [];
   let shownThrough = 0;
   let matchCount = 0;
   let hiddenCount = 0;
 
-  let position = searchedText.indexOf(words);
-
-  while (position >= 0) {
-    const matchEnd = position + words.length;
+  for (const { index, 0: match } of text.matchAll(literalPattern(find))) {
+    const matchEnd = index + match.length;
     matchCount += 1;
 
     if (matchEnd > shownThrough && excerpts.length < maxExcerpts) {
-      const start = Math.max(0, position - charactersBefore);
+      const roomAround = Math.max(0, excerptCharacters - match.length);
+      const start = Math.max(0, index - Math.floor(roomAround / 2));
       const end = start + excerptCharacters;
       excerpts.push(
         `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`,
@@ -180,8 +175,6 @@ function findInPassage({
     } else if (matchEnd > shownThrough) {
       hiddenCount += 1;
     }
-
-    position = searchedText.indexOf(words, matchEnd);
   }
 
   if (matchCount === 0) {
@@ -201,18 +194,22 @@ function findInPassage({
 }
 
 /**
- * Drops what the model can't be expected to type as the document has it: case,
- * curly quotes, and a line break between two words. One character stands for
- * one, so a position in the result is the same position in `text`. (A rare
- * letter such as "İ" grows in lower case, which only moves an excerpt a
- * little.)
+ * Finds `words` despite what the model can't be expected to type as the
+ * document has it: case, curly quotes, a "<" that `escapeTags` changed, and
+ * the space between two words, which can be a line break and an indent. Every
+ * other character stands for itself: a regex written by the model could hang
+ * the process.
  */
-function foldForSearch(text: string): string {
-  return text
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s/g, " ")
-    .toLowerCase();
+function literalPattern(words: string): RegExp {
+  const source = words
+    .trim()
+    .replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")
+    .replace(/['‘’]/g, "['‘’]")
+    .replace(/["“”]/g, '["“”]')
+    .replace(/[<‹]/g, "[<‹]")
+    .replace(/\s+/g, "\\s+");
+
+  return new RegExp(source, "giu");
 }
 
 /**
