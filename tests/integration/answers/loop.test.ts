@@ -187,6 +187,7 @@ test("a tool that breaks gives the model a short error, and the answer goes on",
     ]);
 
     const results = requests[1].messages.at(-1);
+    if (results?.role !== "tool_results") throw new Error("No tool results.");
     expect(results).toMatchObject({
       role: "tool_results",
       results: [
@@ -202,7 +203,8 @@ test("a tool that breaks gives the model a short error, and the answer goes on",
     // The provider's failure is in the log, and nowhere in what the model got.
     const details = /embedding failed|openai|400/i;
     expect(logged.mock.calls.flat().map(String).join(" ")).toMatch(details);
-    expect(JSON.stringify(results)).not.toMatch(details);
+    // Only the message: the ids around it are random, and can hold "400".
+    expect(results.results[0].output).not.toMatch(details);
   } finally {
     logged.mockRestore();
   }
