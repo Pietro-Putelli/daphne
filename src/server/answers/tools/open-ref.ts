@@ -95,7 +95,7 @@ async function openRef(
 
   // Neither returns `sources`: the ref keeps the one it has.
   return find === undefined
-    ? readPassage({ openTag, text: source.text, offset })
+    ? readPassage({ ref, openTag, text: source.text, offset })
     : findInPassage({ ref, id, openTag, text: source.text, find });
 }
 
@@ -104,10 +104,12 @@ async function openRef(
  * search result can be longer: it is read in slices with `offset`.
  */
 function readPassage({
+  ref,
   openTag,
   text,
   offset,
 }: {
+  ref: string;
   openTag: string;
   text: string;
   offset: number;
@@ -118,6 +120,13 @@ function readPassage({
   }
 
   const length = text.length;
+  if (offset > 0 && offset >= length) {
+    return {
+      ok: false,
+      output: `offset ${offset} is past the end of ${ref} (${length} characters).`,
+    };
+  }
+
   const continueFooter = (start: number, end: number) =>
     `[Characters ${start}–${end} of ${length} in this passage. Continue with offset ${end}, or use find.]`;
   const room =

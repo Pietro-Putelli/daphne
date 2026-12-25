@@ -159,7 +159,7 @@ new ref ([citations.ts:42]). Copying from Q1's answer would be wrong: it quotes
 "perhaps, the most obvious", without the "is".
 
 `find` matches the words as written, and ignores only case, curly quotes and how
-the words are spaced or wrapped ([open-ref.ts:213]). "erosion" finds nothing in
+the words are spaced or wrapped ([open-ref.ts:222]). "erosion" finds nothing in
 `r6u`, which says "denudation". The result then suggests other words, a search by
 meaning, or `open_ref` without `find`, which returns the passage in slices.
 
@@ -532,7 +532,7 @@ evaluations.
 [loop.ts:288]: ../src/server/answers/loop.ts#L288
 [loop.ts:334]: ../src/server/answers/loop.ts#L334
 [open-ref.ts:82]: ../src/server/answers/tools/open-ref.ts#L82
-[open-ref.ts:213]: ../src/server/answers/tools/open-ref.ts#L213
+[open-ref.ts:222]: ../src/server/answers/tools/open-ref.ts#L222
 [prompt.ts:30]: ../src/server/answers/prompt.ts#L30
 [prompt.ts:36]: ../src/server/answers/prompt.ts#L36
 [prompt.ts:55]: ../src/server/answers/prompt.ts#L55

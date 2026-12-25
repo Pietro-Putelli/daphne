@@ -106,7 +106,8 @@ was found returns `No document …; it may have been deleted.`
   excerpts, then `[Matches: 3.]`.
   Without it, the passage, in slices when it is longer:
   `[Characters 0–7167 of 32006 in this passage. Continue with offset 7167, or use find.]`
-  An unknown ref returns `No ref "zzz" in this conversation.`
+  An unknown ref returns `No ref "zzz" in this conversation.`, and an `offset`
+  past the end is an error too.
 
 ## Citations
 
