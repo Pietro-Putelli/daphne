@@ -117,7 +117,8 @@ was found returns `No document …; it may have been deleted.`
    saved in one transaction: the document, the exact revision, and the text
    between `<document …>` and `</document>`.
 3. **Citing.** The prompt asks for `:cite[r6u]` or `:cite[r6u,p4b]` right
-   after each claim, using only refs from tool results. When the answer
+   after each claim, for text the model can see in a tool result, or for a
+   fact that an earlier answer already cites with that ref. When the answer
    succeeds, its refs are saved in order in `message_citations`, each linked
    to a source this answer or an earlier succeeded one saw, or to none.
 
@@ -135,10 +136,11 @@ all in `src/server/knobs.ts`:
 | The least a clear must free                  | 15%   | 19,200        | 28,800        |
 
 1. **Clear old tool results.** All but the newest become a short note that
-   keeps their refs, and `open_ref` brings any of them back:
+   keeps their refs. The model can repeat a fact it already cited without
+   reading the passage again, and `open_ref` brings back the words to quote:
 
    ```
-   [Removed to save space. Call open_ref before citing or quoting one of these:]
+   [Removed to save space. You can still cite these refs for facts your earlier answers gave. To quote one, call open_ref with find:]
    r6u | architecture-decisions/0002-use-qdrant-for-vector-search.md | ADR 0002: Use Qdrant for vector search
    ```
 
@@ -158,7 +160,7 @@ all in `src/server/knobs.ts`:
    ## Questions and answers
    1. **What does Darwin say about the fossil record?** … :cite[r6u]
 
-   Passages it cites (call open_ref to read one):
+   Passages it cites (to quote one, call open_ref with find):
    r6u | origin-of-species/09-on-the-imperfection-of-the-geological-record.md | …
    </conversation_summary>
    ```
@@ -268,8 +270,11 @@ nothing: it adds a row that says what later requests leave out.
 - **Rejected:** _the providers' own context editing:_ each works differently,
   and neither lets us write the note that keeps the refs. _Asking the user to
   compact:_ they would have to stop for something the app can do.
-- **Cost:** the model may cite a passage it can no longer see instead of
-  reopening it.
+- **Citing without reopening:** a fact that an earlier answer cited is repeated
+  with the same ref, and only a quote needs `open_ref`. When every citation
+  needed the passage, one recap reopened five, 148,469 characters.
+- **Cost:** a mistake in an earlier answer is repeated unchecked. The citation
+  still opens the real passage.
 
 ### Sizes are estimated, not counted
 

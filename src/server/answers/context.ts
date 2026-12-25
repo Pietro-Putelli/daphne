@@ -186,7 +186,7 @@ function clearedNote(
     .trim();
 
   return [
-    "[Removed to save space. Call open_ref before citing or quoting one of these:]",
+    "[Removed to save space. You can still cite these refs for facts your earlier answers gave. To quote one, call open_ref with find:]",
     ...sources.map(refLine),
     ...(footer === "" ? [] : [footer]),
   ].join("\n");

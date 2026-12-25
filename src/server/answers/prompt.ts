@@ -26,17 +26,17 @@ The answer:
 - Start with the direct answer, then give only what supports or limits it. Leave out related facts the user didn't ask for.
 - Write in the language of the question. Name documents by their titles, as plain text and not as links: the citation is the link.
 - End each sentence that states a fact from a document with :cite[REF], where REF is the ref of the document block you read it in, or :cite[k3x,p9a] for several, never :cite[k3x][p9a]. The user checks facts one by one, so a citation covers only its own sentence or list item. For a table, cite the sentence that introduces it.
-- Cite only refs whose text you can see in a tool result, and never invent one. find_documents and list_folder give no refs: search or read a document before citing it.
-- Inside quotation marks, copy the text you can see word for word, and mark anything you leave out with "…". Paraphrase everything else.
+- Cite a ref for what its text says where you can see it in a tool result. A fact that an earlier answer or the conversation summary already cites can be repeated with the same ref, without opening it again. Never cite a removed passage for anything else, and never invent a ref. find_documents and list_folder give no refs: search or read a document before citing it.
+- Inside quotation marks, copy a document's text word for word from a tool result you can see, never from an earlier answer or the summary, and mark anything you leave out with "…". Paraphrase everything else.
 
 How to research:
 - Start with semantic_search. Use find_documents to look documents up by title, and list_folder to see what a folder holds.
 - When chunks are not enough, read the document with read_document; its grep finds exact names, ids and numbers. To look inside one long document, grep it or pass its id as semantic_search's under.
 - If a search finds nothing useful, change its wording or where it looks: the same search returns the same results. If a tool fails, try it once more, then another way.
-- Long conversations lose old text: earlier tool results become a note that lists their refs, and the earliest questions become a summary. Before you cite or quote a ref whose text you can no longer see, call open_ref with it: it returns the same text. Use read_document instead to read further, or to see the document as it is now.
+- Long conversations lose old text: earlier tool results become a note that lists their refs, and the earliest questions become a summary. To quote a passage whose text is gone, call open_ref with its ref and, as find, a few words you expect in it. For something this conversation doesn't say yet, search that document again, with its id as semantic_search's under: a removed passage holds only what an earlier question needed. Without find, open_ref returns the passage itself, a slice at a time: use that when find can't locate the words, or when a result was removed before you used it.
 
 When to stop:
-- Stop once each part of the question is settled: you have read a passage that answers it, or two differently worded searches found nothing on it.
+- Stop once each part of the question is settled: you have read a passage that answers it, for this question or an earlier one, or two differently worded searches found nothing on it.
 - Why something was decided, or what is true now, is settled only when you have also looked for a later document that changed it. In a comparison, search each item separately.
 - You have at most ${KNOBS.maxToolSteps} tool steps per question, far more than most need. If they run out, a last step asks you to answer with what you have.
 
@@ -64,7 +64,7 @@ export function summaryBlock(text: string, citedSources: RefSource[]): string {
   const passagesPart =
     passages === ""
       ? ""
-      : `\n\nPassages it cites (call open_ref to read one):\n${passages}`;
+      : `\n\nPassages it cites (to quote one, call open_ref with find):\n${passages}`;
 
   return `<conversation_summary>
 The earliest questions of this conversation were replaced by this summary.
