@@ -26,6 +26,7 @@ import {
   type ParseResult,
 } from "./parse";
 import { ExtractionError } from "./pdf";
+import { isRecordFileName } from "./record";
 
 /** The largest PDF ingest downloads; its text must still fit the text cap. */
 const maxPdfBytes = 50 * 1024 * 1024;
@@ -221,12 +222,7 @@ export async function runIngest({
     for (const object of files.values()) {
       const revision = latest.get(object.documentId);
       const failedBefore = unreadable.get(object.key);
-      if (
-        !force &&
-        revision &&
-        revision.s3Etag === object.etag &&
-        revision.sourceUpdatedAt.getTime() === object.lastModified.getTime()
-      ) {
+      if (!force && revision && isUpToDate({ revision, object })) {
         record({ outcome: "unchanged", key: object.key }, { quiet: true });
       } else if (!force && failedBefore?.version === versionOf(object)) {
         record(
@@ -270,6 +266,31 @@ export async function runIngest({
 
   await settleAbandonedAttempts();
   return report;
+}
+
+/**
+ * Whether the file hasn't changed since it was ingested, so this run can skip
+ * downloading it.
+ *
+ * - Documents: same ETag and same upload time.
+ * - Records: same ETag only. We store the date written inside the record, which
+ *   never matches the upload time.
+ */
+function isUpToDate({
+  revision,
+  object,
+}: {
+  revision: DocumentRevision;
+  object: SourceFile;
+}): boolean {
+  if (revision.s3Etag !== object.etag) {
+    return false;
+  }
+
+  return (
+    isRecordFileName(object.documentId) ||
+    revision.sourceUpdatedAt.getTime() === object.lastModified.getTime()
+  );
 }
 
 /** What identifies one version of a bucket object. */
@@ -456,7 +477,8 @@ async function ingestFile({
           ...parsed.document,
           // The downloaded bytes' own version, which may be newer than the
           // listing's.
-          sourceUpdatedAt: fetched.object.lastModified,
+          sourceUpdatedAt:
+            parsed.document.sourceUpdatedAt ?? fetched.object.lastModified,
           s3Etag: fetched.object.etag,
         },
       });

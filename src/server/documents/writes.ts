@@ -53,6 +53,7 @@ export type DocumentInput = {
   content: Section;
   mimeType: string;
   tags: string[];
+  /** When the source last changed the document: a record's own date, else S3's LastModified. */
   sourceUpdatedAt: Date;
   s3Etag: string;
 };
@@ -78,9 +79,9 @@ export type UpsertResult =
 /**
  * Makes `document` the latest revision of its document, doing only the work
  * its changes need:
- * - same text and metadata as the latest revision: nothing;
- * - same text, other tags, folders or update time: the chunks' payload is
- *   updated in place and a new revision recorded, without re-embedding;
+ * - same text, metadata and file as the latest revision: nothing;
+ * - same text, other tags, folders, update time or ETag: the chunks' payload
+ *   is updated in place and a new revision recorded, without re-embedding;
  * - new text: chunks whose text didn't change keep their vectors, the rest
  *   are embedded, and the document's chunks are replaced.
  *
@@ -216,12 +217,16 @@ export async function upsertDocument({
       });
     }
 
-    // Same metadata and chunk count as the row: if the payload differed, a
-    // metadata update had crashed before its revision was recorded, and is
+    // Same metadata, file and chunk count as the row: if the payload differed,
+    // a metadata update had crashed before its revision was recorded, and is
     // now undone. A different count means a re-split (a new chunk size)
-    // crashed after its points were written: the row is recorded again.
+    // crashed after its points were written: the row is recorded again. The
+    // same goes for a file whose bytes changed but not what they say, such as
+    // a record written with other spacing: with the old ETag in the row, every
+    // ingest would download it again.
     if (
       latest.metadataHash === metadataHash &&
+      latest.s3Etag === document.s3Etag &&
       latest.chunkCount === split.chunks.length
     ) {
       return { kind: "unchanged", revision: latest };

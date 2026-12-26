@@ -61,7 +61,12 @@ with Postgres and processes what changed.
   advisory lock: Temporal will give one writer per source through fixed
   workflow ids, so the lock would be temporary code.
 - **Change detection by ETag and LastModified** against the latest
-  revision: unchanged objects are skipped without downloading.
+  revision: unchanged objects are skipped without downloading. LastModified is
+  also the document's update time.
+- **A [record](#app-data-records) is compared by ETag alone.** Its update time
+  is the `updatedAt` inside it, so the same bytes are the same record whenever
+  they were uploaded. _Rejected:_ storing S3's time as well, in a column that
+  would need rewriting each time the same bytes are uploaded again.
 - **Skipped keys:** keys directly under `sources/`, hidden files and
   folders (`.name`), unsupported extensions and invalid paths: an empty, `.`
   or `..` part, or a `"`, `<`, `>` or control character, which could break the

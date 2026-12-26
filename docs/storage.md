@@ -370,9 +370,10 @@ other folders can leave one result, or none.
 - **Code:** `upsertDocument` and `deleteDocument` in
   `src/server/documents/writes.ts`.
 - **Three outcomes:**
-  1. Same text and metadata: nothing is written.
-  2. Same text, other tags, folders or update time: the payload is updated
-     in place, without re-embedding; the new row copies `chunk_count`.
+  1. Same text, metadata and ETag: nothing is written.
+  2. Same text, other tags, folders, update time or ETag: the payload is
+     updated in place, without re-embedding; the new row copies
+     `chunk_count`.
   3. New text: the full write above; the new row's `chunk_count` is the
      number of points written.
 

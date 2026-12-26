@@ -6,8 +6,9 @@
 //
 // The data source is created on first use. The document id defaults to the
 // file's name; pass `--document-id runbooks/oncall/pager.md` to put it in
-// folders. The file's modification time stands in for S3's LastModified, and
-// its MD5 for the ETag, as S3 computes it for a single-part upload.
+// folders. The file's modification time stands in for S3's LastModified, unless
+// the file is a record, which has its own. Its MD5 stands in for the ETag, as
+// S3 computes it for a single-part upload.
 //
 // Needs Postgres, Qdrant (`bun run qdrant:init`), the bucket (SOURCES_BUCKET)
 // and OPENAI_API_KEY; a PDF also needs Tika (TIKA_URL).
@@ -97,7 +98,8 @@ async function upsertFile(
     document: {
       documentId,
       ...parsed.document,
-      sourceUpdatedAt: (await stat(file)).mtime,
+      sourceUpdatedAt:
+        parsed.document.sourceUpdatedAt ?? (await stat(file)).mtime,
       s3Etag: new Bun.CryptoHasher("md5").update(bytes).digest("hex"),
     },
   });
