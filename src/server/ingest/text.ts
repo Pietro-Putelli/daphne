@@ -25,13 +25,15 @@ export function parsePlainText({
       title: fileName,
       tags: [],
       author: null,
+      createdAt: null,
+      sourceUpdatedAt: null,
       content: { prefix: null, content: null, sections },
     },
   };
 }
 
 /** One content section per paragraph; none when the text is only whitespace. */
-function paragraphSections(text: string): Section[] {
+export function paragraphSections(text: string): Section[] {
   return text
     .split(/\n[ \t]*\n/)
     .map((paragraph) => paragraph.replace(/^\n+/, "").trimEnd())

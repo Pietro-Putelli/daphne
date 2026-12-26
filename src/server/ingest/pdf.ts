@@ -121,6 +121,8 @@ export async function parsePdf({
         typeof title === "string" && title.trim() ? title.trim() : fileName,
       tags: [],
       author: null,
+      createdAt: null,
+      sourceUpdatedAt: null,
       content,
     },
   };

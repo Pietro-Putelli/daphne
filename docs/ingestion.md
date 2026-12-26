@@ -7,7 +7,7 @@ are stored, and how they are indexed, is in [storage](storage.md).
 ```
 S3 object
   → new or changed?            ETag against the latest revision in Postgres
-  → parse into a section tree  Markdown, plain text (PDF later)
+  → parse into a section tree  Markdown, plain text, PDF, app records
   → split into chunks          at most 512 tokens, each with its headings
   → embed                      text-embedding-3-large, 1536 dimensions
   → store                      Qdrant first, then Postgres (see storage)
@@ -20,6 +20,8 @@ S3 object
 | Source bucket access        | `src/server/storage.ts`                           |
 | Ingest worker               | `src/server/ingest/run.ts`, `cli.ts`              |
 | File → section tree         | `src/server/ingest/` (PDFs: `pdf.ts`, Tika)       |
+| App data: records           | `src/server/ingest/record.ts`                     |
+| Tag keys and values         | `src/server/documents/tags.ts`                    |
 | Section tree, title section | `src/server/documents/sections.ts`                |
 | Tokenizer, splitter         | `src/server/documents/tokens.ts`, `splitter.ts`   |
 | Embedding                   | `src/server/documents/embedder.ts`                |
@@ -77,9 +79,9 @@ with Postgres and processes what changed.
   document whose key wasn't listed is checked with `HeadObject` first, so a
   key written during the listing is never deleted.
 - **A file that no longer parses or is too large** (now empty, invalid
-  UTF-8, invalid front matter, an encrypted or broken PDF, a scan with OCR
-  off, headings too long, over a size cap) is reported, and its previous
-  revision stays searchable. _Revisit:_ treating it as a deletion.
+  UTF-8, invalid front matter, an invalid record, an encrypted or broken PDF,
+  a scan with OCR off, headings too long, over a size cap) is reported, and
+  its previous revision stays searchable. _Revisit:_ treating it as a deletion.
 - **`--watch` remembers unreadable versions:** a file reported not parsed
   or too large is counted again, without downloading or parsing it, until
   its ETag or LastModified changes. A PDF Tika timed out on would otherwise
@@ -128,9 +130,11 @@ and cuts inside one only when that block alone is too big.
 
 ### The title starts every chunk
 
-- **Chose:** a `$title: …` line, and `$author: …` when known, heads every
-  chunk. The title comes from front matter, else the first `#` heading, else
-  the file name; a `#` heading equal to the title is not repeated.
+- **Chose:** a `$title: …` line, then `$author: …` and `$created: …` when
+  known, head every chunk. Only [records](#app-data-records) say when they
+  were created. The title comes from front matter, else the first `#`
+  heading, else the file name; a `#` heading equal to the title is not
+  repeated.
 - **Left out on purpose:** the update time. It would change every chunk's
   text whenever the file changes, forcing every chunk to be embedded again.
 - **Note:** the title line is part of every chunk's text and hash, so a
@@ -138,12 +142,57 @@ and cuts inside one only when that block alone is too big.
 
 ### Front matter: only title, tags and author
 
-- **Tags come only from front matter** (`tags: [ops, database]`). Plain-text
-  files have none, and nothing infers tags from the text.
+- **A document's tags come only from front matter** (`tags: [ops, database]`).
+  Plain-text files have none, and nothing infers tags from the text. App data
+  brings its own, in its [record](#app-data-records).
 - **Why:** values with the wrong type are rejected with a reason rather than
   silently ignored, and nothing unvalidated reaches search payloads.
-- **Revisit when:** connectors arrive; they can set structured tags such as
-  `author:…` from what the source system knows.
+
+### App data: records
+
+**Code:** `src/server/ingest/record.ts`; tag keys and values:
+`src/server/documents/tags.ts`.
+
+- **Chose:** one item of an app (a Slack thread, a pull request, a ticket, a
+  page) is one file, `sources/<app>/<folder>/<id>.record.json`, in one format
+  for every app. Any other `.json` file is skipped.
+
+  ```json
+  {
+    "title": "INT-4928: Badge readers return 500",
+    "author": "Maya Chen",
+    "createdAt": "2026-03-10T00:00:00Z",
+    "updatedAt": "2026-03-13T00:00:00Z",
+    "tags": ["status:in_progress", "priority:p1", "badge"],
+    "body": "Markdown, or null",
+    "messages": [
+      { "author": "Priya Nair", "at": "2026-03-11 09:24", "text": "Plain text" }
+    ]
+  }
+  ```
+
+- **What changes goes in tags, not in the text.** A chunk's hash covers its
+  text: with the status in it, closing a ticket would embed all of it again.
+  The creation date is in the text because it never changes.
+- **Each message is a section** headed `>> Priya Nair [2026-03-11 09:24]:`, so
+  every piece of a long message says who wrote it. Its text isn't read as
+  Markdown: a `#` or `*` is what the author typed.
+- **A page's first heading stays,** unless it repeats the title. A Markdown
+  file's first `#` heading is its title, but a record has its own, so
+  `# Summary` at the top of a page is part of the page.
+- **Tags are checked.** The keys are `status`, `priority`, `assignee`,
+  `author` and `customer`; `status` and `priority` take only the values in
+  `tags.ts`. Everything else is a label, in lower case and without a `:`. An
+  unknown key or value makes the file "not parsed", so a filter on
+  `status:done` can't miss a document tagged `status:resolved`.
+- **Every field must be present,** so a misspelled one is reported, not lost.
+  A reason names the field and its position, never its text.
+- **Rejected:**
+  - _Embedding the JSON:_ field names and brackets take tokens and say nothing
+    about the content.
+  - _Converting to Markdown files:_ no place for dates, and `#`, `*` or `_` in
+    a message would be read as formatting.
+  - _One parser per app:_ ties ingest to each app's field names.
 
 ### Plain text: no guessed headings
 

@@ -593,6 +593,8 @@ function parseProblem(
   switch (parsed.kind) {
     case "invalid-front-matter":
       return `invalid front matter: ${parsed.reason}`;
+    case "invalid-record":
+      return `invalid record: ${parsed.reason}`;
     case "extraction-failed":
       return `text extraction failed: ${parsed.reason}`;
     case "no-text":

@@ -47,6 +47,8 @@ export type DocumentInput = {
   documentId: string;
   title: string;
   author: string | null;
+  /** Null when the file doesn't say when it was created. */
+  createdAt: Date | null;
   /** The parsed section tree, without the title section: upsertDocument adds it. */
   content: Section;
   mimeType: string;

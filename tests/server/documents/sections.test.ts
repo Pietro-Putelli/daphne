@@ -10,6 +10,7 @@ test("the title section holds the title and author, each on one line", () => {
     renderDocumentTree({
       title: "  Postgres\n failover  ",
       author: "Platform\tteam",
+      createdAt: null,
       content,
     }),
   ).toEqual({
@@ -18,6 +19,11 @@ test("the title section holds the title and author, each on one line", () => {
     sections: [content],
   });
   expect(
-    renderDocumentTree({ title: "Guide", author: null, content }).prefix,
+    renderDocumentTree({
+      title: "Guide",
+      author: null,
+      createdAt: null,
+      content,
+    }).prefix,
   ).toBe("$title: Guide\n");
 });

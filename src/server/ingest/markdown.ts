@@ -45,9 +45,29 @@ export function parseMarkdown({
       title,
       tags: frontMatter.tags,
       author: frontMatter.author,
+      createdAt: null,
+      sourceUpdatedAt: null,
       content: { prefix: null, content: null, sections },
     },
   };
+}
+
+/**
+ * The sections of Markdown whose title is already known, such as a record's
+ * body. A `---` at its start is a line across the page, not front matter.
+ */
+export function markdownSections({
+  text,
+  title,
+}: {
+  text: string;
+  title: string;
+}): Section[] {
+  const tree = fromMarkdown(text, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  });
+  return blockSections({ blocks: tree.children, title });
 }
 
 /**

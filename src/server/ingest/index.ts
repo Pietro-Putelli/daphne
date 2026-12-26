@@ -6,6 +6,7 @@ export {
   type ParsedDocument,
   type ParseResult,
 } from "./parse";
+export { type AppRecord } from "./record";
 export { collectStats, reconcile } from "./repair";
 export {
   formatIngestCounts,

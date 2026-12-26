@@ -23,23 +23,30 @@ export function sectionText(section: Section): string {
 
 /**
  * Puts a document's content under its title section, so every chunk starts
- * with `$title: …` (and `$author: …` when known).
+ * with `$title: …` (and `$author: …` and `$created: …` when known).
  *
- * The source's update time is deliberately left out of the prefix: it would
- * change the text of every chunk whenever the date changes, forcing every
- * chunk to be embedded again.
+ * The creation day can be there because it never changes. The source's update
+ * time is deliberately left out: it would change the text of every chunk
+ * whenever the date changes, forcing every chunk to be embedded again.
  */
 export function renderDocumentTree({
   title,
   author,
+  createdAt,
   content,
 }: {
   title: string;
   author: string | null;
+  createdAt: Date | null;
   content: Section;
 }): Section {
   let prefix = `$title: ${singleLine(title)}\n`;
   if (author) prefix += `$author: ${singleLine(author)}\n`;
+  if (createdAt) {
+    // The day in UTC, so the text doesn't depend on the machine's time zone.
+    prefix += `$created: ${createdAt.toISOString().slice(0, 10)}\n`;
+  }
+
   return { prefix, content: null, sections: [content] };
 }
 

@@ -114,6 +114,8 @@ describe("parseDocument", () => {
         title: "Guide",
         tags: [],
         author: null,
+        createdAt: null,
+        sourceUpdatedAt: null,
         content: {
           prefix: null,
           content: null,

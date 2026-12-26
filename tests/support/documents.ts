@@ -18,6 +18,7 @@ export function documentInput(
     documentId,
     title: "Notes",
     author: null,
+    createdAt: null,
     content: {
       prefix: null,
       content: null,
