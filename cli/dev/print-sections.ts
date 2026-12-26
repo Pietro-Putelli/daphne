@@ -51,7 +51,7 @@ async function printFile(file: string, bytes: Uint8Array) {
   if (result.kind !== "parsed") {
     console.log(
       `not parsed: ${result.kind}` +
-        (result.kind === "invalid-front-matter" ? ` (${result.reason})` : ""),
+        ("reason" in result ? ` (${result.reason})` : ""),
     );
     return;
   }

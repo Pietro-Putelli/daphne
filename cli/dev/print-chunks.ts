@@ -72,7 +72,10 @@ async function printFile(file: string, bytes: Uint8Array) {
     ocrEnabled: false,
   });
   if (parsed.kind !== "parsed") {
-    console.log(`not parsed: ${parsed.kind}`);
+    console.log(
+      `not parsed: ${parsed.kind}` +
+        ("reason" in parsed ? ` (${parsed.reason})` : ""),
+    );
     return;
   }
 
