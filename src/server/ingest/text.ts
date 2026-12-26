@@ -15,21 +15,8 @@ export function parsePlainText({
   text: string;
   fileName: string;
 }): ParseResult {
-  const paragraphs = text
-    .split(/\n[ \t]*\n/)
-    .map((paragraph) => paragraph.replace(/^\n+/, "").trimEnd())
-    .filter((paragraph) => paragraph.trim() !== "");
-  if (paragraphs.length === 0) return { kind: "empty" };
-
-  const content: Section = {
-    prefix: null,
-    content: null,
-    sections: paragraphs.map((paragraph) => ({
-      prefix: null,
-      content: `${paragraph}\n`,
-      sections: [],
-    })),
-  };
+  const sections = paragraphSections(text);
+  if (sections.length === 0) return { kind: "empty" };
 
   return {
     kind: "parsed",
@@ -38,7 +25,20 @@ export function parsePlainText({
       title: fileName,
       tags: [],
       author: null,
-      content,
+      content: { prefix: null, content: null, sections },
     },
   };
+}
+
+/** One content section per paragraph; none when the text is only whitespace. */
+function paragraphSections(text: string): Section[] {
+  return text
+    .split(/\n[ \t]*\n/)
+    .map((paragraph) => paragraph.replace(/^\n+/, "").trimEnd())
+    .filter((paragraph) => paragraph.trim() !== "")
+    .map((paragraph) => ({
+      prefix: null,
+      content: `${paragraph}\n`,
+      sections: [],
+    }));
 }

@@ -9,14 +9,9 @@ import { gfm } from "micromark-extension-gfm";
 import type { ParseResult } from "./parse";
 
 /**
- * Builds the section tree: a `#` or `##` heading opens a section whose
- * prefix is that heading, nested by level; every other
- * top-level block, deeper headings included, becomes a content section in the
- * section open at that point.
- *
- * The title is the front matter `title`, else the first `#` heading, else the
- * file name. A top-level `#` heading equal to the title is left out of the
- * tree, because the title section already starts every chunk with it.
+ * Turns a Markdown file into a section tree, as `blockSections` nests it. The
+ * title is the front matter `title`, else the first `#` heading, else the file
+ * name.
  */
 export function parseMarkdown({
   text,
@@ -36,18 +31,49 @@ export function parseMarkdown({
     return { kind: "invalid-front-matter", reason: frontMatter.reason };
   }
 
-  const firstH1 = tree.children.find(
-    (node) => node.type === "heading" && node.depth === 1,
-  );
+  const firstH1 = tree.children.find(isH1);
   const title =
     frontMatter.title ?? ((firstH1 && plainText(firstH1).trim()) || fileName);
+
+  const sections = blockSections({ blocks: tree.children, title });
+  if (sections.length === 0) return { kind: "empty" };
+
+  return {
+    kind: "parsed",
+    document: {
+      mimeType: "text/markdown",
+      title,
+      tags: frontMatter.tags,
+      author: frontMatter.author,
+      content: { prefix: null, content: null, sections },
+    },
+  };
+}
+
+/**
+ * Nests a document's top-level blocks: a `#` or `##` heading opens a section
+ * whose prefix is that heading, nested by level; every other block, deeper
+ * headings included, becomes a content section in the section open at that
+ * point.
+ *
+ * The first `#` heading is left out when it equals the title, because the
+ * title section already starts every chunk with it.
+ */
+function blockSections({
+  blocks,
+  title,
+}: {
+  blocks: RootContent[];
+  title: string;
+}): Section[] {
+  const firstH1 = blocks.find(isH1);
   const isTitleHeading = (node: RootContent) =>
     node === firstH1 && plainText(node).trim() === title;
 
-  const content: Section = { prefix: null, content: null, sections: [] };
+  const root: Section = { prefix: null, content: null, sections: [] };
   // The sections currently open, from the root down, with their heading level.
-  let open = [{ depth: 0, section: content }];
-  for (const node of tree.children) {
+  let open = [{ depth: 0, section: root }];
+  for (const node of blocks) {
     if (node.type === "yaml" || isTitleHeading(node)) continue;
 
     // Each block is written back as Markdown; "-" bullets keep the chunk text
@@ -75,18 +101,11 @@ export function parseMarkdown({
     }
   }
 
-  if (content.sections.length === 0) return { kind: "empty" };
+  return root.sections;
+}
 
-  return {
-    kind: "parsed",
-    document: {
-      mimeType: "text/markdown",
-      title,
-      tags: frontMatter.tags,
-      author: frontMatter.author,
-      content,
-    },
-  };
+function isH1(node: RootContent): boolean {
+  return node.type === "heading" && node.depth === 1;
 }
 
 type FrontMatter =
