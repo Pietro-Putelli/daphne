@@ -1,4 +1,5 @@
 import { closedListProblem, tagKeys, type Section } from "@/server/documents";
+import { parseZonedTime } from "../zoned-time";
 import { markdownSections } from "./markdown";
 import type { ParseResult } from "./parse";
 import { paragraphSections } from "./text";
@@ -38,8 +39,6 @@ type AppMessage = {
   text: string;
 };
 
-const zonedTime =
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 const messageTime = /^\d{4}-\d\d-\d\d( \d\d:\d\d( [A-Z]+)?)?$/;
 
 export function isRecordFileName(fileName: string): boolean {
@@ -222,9 +221,5 @@ function isFilledText(value: unknown): value is string {
 }
 
 function isZonedTime(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    zonedTime.test(value) &&
-    !Number.isNaN(Date.parse(value))
-  );
+  return parseZonedTime(value) !== null;
 }
