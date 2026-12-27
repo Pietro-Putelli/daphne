@@ -202,6 +202,10 @@ and cuts inside one only when that block alone is too big.
 - **Each message is a section** headed `>> Priya Nair [2026-03-11 09:24]:`, so
   every piece of a long message says who wrote it. Its text isn't read as
   Markdown: a `#` or `*` is what the author typed.
+- **A message's `author` can be null,** when the app names nobody, as GitHub
+  does for a deleted account. The message is kept, headed
+  `>> Unknown author [2026-03-11 09:24]:`. Without a heading it would read as
+  part of the message above it, and leaving it out would hide it from answers.
 - **A page's first heading stays,** unless it repeats the title. A Markdown
   file's first `#` heading is its title, but a record has its own, so
   `# Summary` at the top of a page is part of the page.

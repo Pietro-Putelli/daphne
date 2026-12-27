@@ -62,7 +62,7 @@ describe("a record", () => {
             text: "# not a heading\r\n\r\n* Reproduced on *two* doors.",
           },
           { author: "Liam Chen", at: null, text: "Rolled back the change." },
-          { author: null, at: null, text: "Closed by the bot." },
+          { author: null, at: "2026-03-12", text: "Closed as a duplicate." },
         ],
       }),
     );
@@ -80,7 +80,8 @@ describe("a record", () => {
         "* Reproduced on *two* doors.",
         ">> Liam Chen:",
         "Rolled back the change.",
-        "Closed by the bot.",
+        ">> Unknown author [2026-03-12]:",
+        "Closed as a duplicate.",
         "",
       ].join("\n"),
     ]);

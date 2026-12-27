@@ -32,6 +32,7 @@ export type AppRecord = {
 };
 
 type AppMessage = {
+  /** Null when the app names nobody, e.g. because the account was deleted. */
   author: string | null;
   /** As people read it: `2026-03-11`, `2026-03-11 09:24` or `2026-03-11 09:24 PT`. */
   at: string | null;
@@ -83,10 +84,14 @@ export function parseRecord(text: string): ParseResult {
   };
 }
 
+/**
+ * A message without an author gets a heading too: without one it would read as
+ * the end of the message above it, in that author's words.
+ */
 function messageSection({ author, at, text }: AppMessage): Section {
-  const heading = [author?.replace(/\s+/g, " ").trim(), at && `[${at}]`];
+  const name = author?.replace(/\s+/g, " ").trim() ?? "Unknown author";
   return {
-    prefix: author && `>> ${heading.filter(Boolean).join(" ")}:\n`,
+    prefix: at === null ? `>> ${name}:\n` : `>> ${name} [${at}]:\n`,
     content: null,
     sections: paragraphSections(text),
   };
