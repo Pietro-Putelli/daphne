@@ -8,6 +8,7 @@ import {
   test,
 } from "bun:test";
 import {
+  findDocuments,
   recordRevision,
   searchDocuments,
   upsertDocument,
@@ -216,6 +217,70 @@ describe("searchDocuments", () => {
         filter,
         found: expected,
       });
+    }
+  });
+
+  test("tags of one kind are alternatives and tags of different kinds must all match, when browsing too", async () => {
+    const dataSource = await scratchDataSource("kinds");
+    await write(
+      dataSource,
+      [
+        "INT-1.record.json",
+        {
+          paragraphs: ["badge readers"],
+          tags: ["status:in_review", "priority:p1", "badge"],
+        },
+      ],
+      [
+        "INT-2.record.json",
+        {
+          paragraphs: ["badge readers"],
+          tags: ["status:done", "priority:p1", "door"],
+        },
+      ],
+      [
+        "INT-3.record.json",
+        {
+          paragraphs: ["badge readers"],
+          tags: ["status:in_review", "priority:p2", "badge"],
+        },
+      ],
+    );
+
+    const cases: [tags: string[], found: string[]][] = [
+      [["priority:p1", "status:in_review"], ["INT-1"]],
+      [
+        ["status:in_review", "status:done"],
+        ["INT-1", "INT-2", "INT-3"],
+      ],
+      [["badge", "priority:p2"], ["INT-3"]],
+      [
+        ["badge", "door"],
+        ["INT-1", "INT-2", "INT-3"],
+      ],
+      [["badge", "door", "status:done"], ["INT-2"]],
+      [["priority:p2", "status:done"], []],
+    ];
+
+    for (const [tags, ids] of cases) {
+      const found = ids.map((id) => `${id}.record.json`);
+      const hits = await searchDocuments({
+        query: "badge readers",
+        dataSources: [dataSource],
+        topK: 10,
+        filter: { tags: { in: tags } },
+      });
+      const browsed = await findDocuments({
+        dataSources: [dataSource],
+        tags,
+        limit: 10,
+      });
+
+      expect({
+        tags,
+        searched: documentIds(hits),
+        browsed: documentIds(browsed),
+      }).toEqual({ tags, searched: found, browsed: found });
     }
   });
 
