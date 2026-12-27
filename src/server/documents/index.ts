@@ -28,10 +28,9 @@ export {
 export { renderDocumentTree, sectionText, type Section } from "./sections";
 export {
   closedListProblem,
-  groupTagsByKey,
   priorityValues,
   statusValues,
-  tagKeys,
+  tagKey,
 } from "./tags";
 export { loadDocumentText, type DocumentText } from "./texts";
 export { splitDocument, type Chunk, type SplitResult } from "./splitter";

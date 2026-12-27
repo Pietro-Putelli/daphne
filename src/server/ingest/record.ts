@@ -1,4 +1,4 @@
-import { closedListProblem, tagKeys, type Section } from "@/server/documents";
+import { closedListProblem, tagKey, type Section } from "@/server/documents";
 import { parseZonedTime } from "../zoned-time";
 import { markdownSections } from "./markdown";
 import type { ParseResult } from "./parse";
@@ -182,9 +182,7 @@ function tagProblem(tag: string): string | null {
   if (!tag.includes(":")) {
     return tag === tag.toLowerCase() ? null : " must be lower case";
   }
-  if (!tagKeys.some((key) => tag.startsWith(`${key}:`))) {
-    return " has an unknown key";
-  }
+  if (tagKey(tag) === null) return " has an unknown key";
 
   const problem = closedListProblem(tag);
   return problem && `: ${problem}`;

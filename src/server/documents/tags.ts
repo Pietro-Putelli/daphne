@@ -3,7 +3,7 @@
 // lists, so ingest checks tags against them and the search tools show them to
 // the model. Any other tag is a label: free text, e.g. `latency`.
 
-export const tagKeys = [
+const tagKeys = [
   "status",
   "priority",
   "assignee",
@@ -33,6 +33,11 @@ const closedLists = new Map<string, readonly string[]>([
   ["priority", priorityValues],
 ]);
 
+/** `status:done` → `status`. Null for a label, `status` alone included. */
+export function tagKey(tag: string) {
+  return tagKeys.find((key) => tag.startsWith(`${key}:`)) ?? null;
+}
+
 /**
  * Says which values exist when `tag` has one that can't:
  * `status:closed` → "status must be one of triage, open, …". Null for every
@@ -40,8 +45,8 @@ const closedLists = new Map<string, readonly string[]>([
  * source text and must not reach logs.
  */
 export function closedListProblem(tag: string): string | null {
-  const [key] = tag.split(":", 1);
-  const values = closedLists.get(key);
+  const key = tagKey(tag);
+  const values = key && closedLists.get(key);
   if (!values || values.some((value) => tag === `${key}:${value}`)) return null;
 
   return `${key} must be one of ${values.join(", ")}`;
@@ -56,7 +61,7 @@ export function closedListProblem(tag: string): string | null {
 export function groupTagsByKey(tags: string[]): string[][] {
   const groups = new Map<string | null, string[]>();
   for (const tag of tags) {
-    const key = tagKeys.find((known) => tag.startsWith(`${known}:`)) ?? null;
+    const key = tagKey(tag);
     groups.set(key, [...(groups.get(key) ?? []), tag]);
   }
 
