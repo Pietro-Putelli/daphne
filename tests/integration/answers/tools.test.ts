@@ -251,6 +251,51 @@ test("the searches of one step share 16 chunks, rounded up", async () => {
   expect(together.map(chunksIn)).toEqual([6, 6, 6]);
 });
 
+test("find_documents says how many documents match, and its offsets reach every one of them once", async () => {
+  const ops = await scratchDataSource("ops");
+  const numbers = Array.from({ length: 60 }, (_, i) =>
+    String(i + 1).padStart(2, "0"),
+  );
+  for (const number of numbers) {
+    // The limit cuts the first page. The last ten lines are over 8,000
+    // characters together, so their length cuts the second.
+    const isLong = Number(number) > 50;
+    await write(ops, [
+      `drill-${number}.md`,
+      {
+        title: `Drill ${number}${isLong ? " long".repeat(90) : ""}`,
+        tags: isLong ? ["drill", "x".repeat(500)] : ["drill"],
+        paragraphs: ["Text."],
+      },
+    ]);
+  }
+  await write(ops, ["other.md", { title: "Drill", paragraphs: ["Text."] }]);
+  const conversation = await createConversation([ops.id]);
+  const find = (offset: number) => ({
+    name: "find_documents",
+    input: { tags: ["drill"], limit: 50, offset },
+  });
+
+  const pages: string[][] = [];
+  let offset: number | undefined = 0;
+  // Bounded, so an offset that doesn't move on fails instead of hanging.
+  while (offset !== undefined && pages.length < 10) {
+    const [{ output }] = await toolResults(conversation, find(offset));
+    expect(output.length).toBeLessThanOrEqual(8_000);
+    pages.push(output.match(/drill-\d+(?=\.md \|)/g) ?? []);
+
+    const next = output.match(/ of 60\. Continue with offset (\d+)/)?.[1];
+    offset = next === undefined ? undefined : Number(next);
+  }
+
+  expect(pages[0]).toHaveLength(50);
+  expect(pages.length).toBeGreaterThan(2);
+  expect(pages.flat()).toEqual(numbers.map((number) => `drill-${number}`));
+
+  const [pastTheEnd] = await toolResults(conversation, find(60));
+  expect(pastTheEnd.isError).toBe(true);
+});
+
 describe("read_document", () => {
   // About 24,000 characters, so three or more slices of at most 8,000.
   const lines = Array.from(

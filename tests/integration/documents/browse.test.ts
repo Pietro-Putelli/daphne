@@ -201,7 +201,7 @@ describe("findDocuments", () => {
   });
 
   test("a title matches by substring in any case, across data sources", async () => {
-    const found = await findDocuments({
+    const { documents: found } = await findDocuments({
       dataSources: [ops, other],
       title: "FAILOVER",
     });
@@ -222,7 +222,7 @@ describe("findDocuments", () => {
       ["b.md", { title: "Dril plan", paragraphs: text }],
     );
 
-    const found = await findDocuments({
+    const { documents: found } = await findDocuments({
       dataSources: [drills],
       title: "drill",
     });
@@ -236,21 +236,30 @@ describe("findDocuments", () => {
   });
 
   test("a one-letter typo still finds the title", async () => {
-    const found = await findDocuments({ dataSources: [ops], title: "falover" });
+    const { documents: found } = await findDocuments({
+      dataSources: [ops],
+      title: "falover",
+    });
 
     expect(ids(found)).toContain("runbooks/incidents/database-failover.md");
   });
 
   test("% and _ in a title query match themselves", async () => {
-    const percent = await findDocuments({ dataSources: [ops], title: "%" });
-    const underscore = await findDocuments({ dataSources: [ops], title: "_" });
+    const { documents: percent } = await findDocuments({
+      dataSources: [ops],
+      title: "%",
+    });
+    const { documents: underscore } = await findDocuments({
+      dataSources: [ops],
+      title: "_",
+    });
 
     expect(ids(percent)).toEqual(["status/full.md"]);
     expect(ids(underscore)).toEqual(["style/snake.md"]);
   });
 
   test("tags match any of those given", async () => {
-    const found = await findDocuments({
+    const { documents: found } = await findDocuments({
       dataSources: [ops],
       tags: ["database", "drill"],
     });
@@ -262,7 +271,7 @@ describe("findDocuments", () => {
   });
 
   test("under a folder finds documents at any depth, by title without a title query", async () => {
-    const found = await findDocuments({
+    const { documents: found } = await findDocuments({
       dataSources: [ops],
       under: "runbooks/",
     });
@@ -274,7 +283,10 @@ describe("findDocuments", () => {
   });
 
   test("limit caps the results", async () => {
-    const found = await findDocuments({ dataSources: [ops], limit: 2 });
+    const { documents: found } = await findDocuments({
+      dataSources: [ops],
+      limit: 2,
+    });
 
     expect(found.map((document) => document.title)).toEqual([
       "Cache outage",

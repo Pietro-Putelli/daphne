@@ -78,13 +78,21 @@ was found returns `No document …; it may have been deleted.`
 
 ### `find_documents`
 
-- **Input:** `title?`, `under?`, `tags?`, `limit?` (1–50, default 20).
+- **Input:** `title?`, `under?`, `tags?`, `limit?` (1–50, default 20);
+  `offset?` to continue.
 - **How:** looks up latest revisions in Postgres. `title` matches part of a
   title in any case, or a close spelling (`falover` finds "failover"):
-  titles containing it first, then the closest spellings.
+  titles containing it first, then the closest spellings. Without `title`,
+  documents are sorted by title.
 - **Output:** one line per document, no ref, because a title is not
   evidence:
   `engineering-handbook/runbooks/incidents/database-failover.md | Runbook: Postgres primary failover | updated 2026-12-22 | tags: runbook, postgres, incident`
+
+  While more documents match, a footer gives the number of all of them and
+  where to continue. The first 20 of 101 matches end with
+  `[Documents 1–20 of 101. Continue with offset 20, or narrow with title, under or tags.]`.
+  No footer means the list has reached the end. An `offset` past the last
+  match is an error.
 
 ### `list_folder`
 

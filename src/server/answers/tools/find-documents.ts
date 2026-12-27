@@ -43,6 +43,11 @@ export const findDocumentsTool: AnswerTool = {
           type: "integer",
           description: `How many documents to return, 1 to ${maxLimit} (default ${defaultLimit}).`,
         },
+        offset: {
+          type: "integer",
+          description:
+            "How many matching documents to skip (default 0). When more documents match, the footer says how many in all and gives the next offset.",
+        },
       },
     },
   },
@@ -56,6 +61,7 @@ type FindInput = {
   /** A folder path inside the one data source of `dataSources`. */
   under?: string;
   limit: number;
+  offset: number;
 };
 
 async function findDocumentLines(
@@ -67,22 +73,32 @@ async function findDocumentLines(
     return { ok: false, output: parsed.invalid };
   }
 
-  const revisions = await findDocuments(parsed);
-  if (revisions.length === 0) {
+  const { offset } = parsed;
+  const { documents, total } = await findDocuments(parsed);
+  if (documents.length === 0 && offset > 0) {
+    return {
+      ok: false,
+      output: `offset ${offset} is past the last matching document.`,
+    };
+  }
+  if (documents.length === 0) {
     return { ok: true, output: "No matching documents." };
   }
 
   const dataSourceById = new Map(parsed.dataSources.map((d) => [d.id, d]));
-  const lines = revisions.flatMap((revision) => {
+  const lines = documents.flatMap((revision) => {
     const dataSource = dataSourceById.get(revision.dataSourceId);
     return dataSource ? [documentLine(dataSource, revision)] : [];
   });
 
-  const { text } = fitLines(lines, (shown) =>
-    shown < lines.length
-      ? `[Showing ${shown} of ${lines.length} documents; narrow with title, under or tags.]`
-      : null,
-  );
+  // More documents: past the limit, or cut here to fit.
+  const { text } = fitLines(lines, (shown) => {
+    const end = offset + shown;
+    return end < total
+      ? `[Documents ${offset + 1}–${end} of ${total}. Continue with offset ${end}, or narrow with title, under or tags.]`
+      : null;
+  });
+
   return { ok: true, output: text };
 }
 
@@ -111,12 +127,21 @@ function parseFindInput(
     return limit;
   }
 
+  const offset = readInteger(object, "offset", {
+    min: 0,
+    max: Number.MAX_SAFE_INTEGER,
+  });
+  if (isInvalid(offset)) {
+    return offset;
+  }
+
   const found = {
     dataSources: scope,
     title,
     // An empty list would match nothing; the model means "no tag filter".
     tags: tags?.length ? tags : undefined,
     limit: limit ?? defaultLimit,
+    offset: offset ?? 0,
   };
 
   const under = readText(object, "under", { maxLength: 1_000 });

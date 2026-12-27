@@ -1,4 +1,4 @@
-import { getDb, parseText } from "../db";
+import { getDb, parseInteger, parseText } from "../db";
 import type { DataSource } from "./data-sources";
 import { parseDocumentRevision, type DocumentRevision } from "./revisions";
 
@@ -101,13 +101,24 @@ export async function listFolder({
   };
 }
 
+export type FoundDocuments = {
+  /** One page of the matches. */
+  documents: DocumentRevision[];
+  /**
+   * Every match, also those outside the page. It is read from the page's rows,
+   * so it is 0 when `offset` is past the last match.
+   */
+  total: number;
+};
+
 /**
  * Finds documents across `dataSources`, optionally:
  * - `title`: a substring of the title (any case), or a close spelling of a
  *   word in it (trigram word similarity of at least 0.5), best match first;
  * - `tags`: at least one of the tags;
  * - `under`: a folder id; documents at any depth below it.
- * Without `title`, results are sorted by title.
+ * Without `title`, results are sorted by title. `offset` skips that many
+ * matches, to continue after an earlier page.
  *
  * Callers must have checked that the reader may see every data source.
  */
@@ -117,15 +128,19 @@ export async function findDocuments({
   tags,
   under,
   limit = defaultBrowseLimit,
+  offset = 0,
 }: {
   dataSources: DataSource[];
   title?: string;
   tags?: string[];
   under?: string;
   limit?: number;
-}): Promise<DocumentRevision[]> {
+  offset?: number;
+}): Promise<FoundDocuments> {
   checkLimit(limit);
-  if (dataSources.length === 0 || tags?.length === 0) return [];
+  if (dataSources.length === 0 || tags?.length === 0) {
+    return { documents: [], total: 0 };
+  }
 
   const sql = getDb();
   const ids = dataSources.map((dataSource) => dataSource.id);
@@ -154,9 +169,13 @@ export async function findDocuments({
     : sql`title, document_id`;
 
   const select = (tx: typeof sql) => tx`
-    SELECT * FROM documents WHERE ${where} ORDER BY ${order} LIMIT ${limit}
+    SELECT *, count(*) OVER ()::integer AS total
+    FROM documents
+    WHERE ${where}
+    ORDER BY ${order}
+    LIMIT ${limit} OFFSET ${offset}
   `;
-  if (!query) return (await select(sql)).map(parseDocumentRevision);
+  if (!query) return parseFoundDocuments(await select(sql));
 
   const rows = await sql.begin(async (tx) => {
     // `<%` compares with this threshold; the default 0.6 misses one-letter
@@ -171,7 +190,14 @@ export async function findDocuments({
     return select(tx);
   });
 
-  return rows.map(parseDocumentRevision);
+  return parseFoundDocuments(rows);
+}
+
+function parseFoundDocuments(rows: Record<string, unknown>[]): FoundDocuments {
+  return {
+    documents: rows.map(parseDocumentRevision),
+    total: rows.length > 0 ? parseInteger(rows[0].total) : 0,
+  };
 }
 
 function checkLimit(limit: number) {

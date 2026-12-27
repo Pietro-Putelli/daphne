@@ -276,6 +276,7 @@ function describeToolCall(
         labelled("in", "under"),
         labelled("tags", "tags"),
         labelled("limit", "limit"),
+        labelled("from", "offset"),
       ),
     };
   }
