@@ -233,7 +233,9 @@ and cuts inside one only when that block alone is too big.
 
 Files must be valid UTF-8; an invalid file is reported, not indexed with
 replacement characters. A byte-order mark is stripped and Windows line
-endings are normalised.
+endings are normalised. A JSON escape in a [record](#app-data-records) can hold
+two things that no store accepts, NUL and half an emoji: each becomes `�`, so
+that one character doesn't keep the whole item out.
 
 ### PDFs: Apache Tika
 

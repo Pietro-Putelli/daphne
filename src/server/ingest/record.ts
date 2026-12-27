@@ -110,7 +110,9 @@ function readRecord(
 ): { kind: "valid"; record: AppRecord } | Invalid {
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text, (_key, value: unknown) =>
+      typeof value === "string" ? storableText(value) : value,
+    );
   } catch {
     // The parser's message can quote the file.
     return invalid("not JSON");
@@ -164,6 +166,16 @@ function readRecord(
       messages: readMessages,
     },
   };
+}
+
+/**
+ * Replaces with "�" what a JSON escape can hold and the stores refuse: NUL,
+ * and half an emoji, which a program leaves when it cuts text by length.
+ * Qdrant or Postgres would fail on it halfway through writing the document,
+ * and again on every run.
+ */
+function storableText(text: string): string {
+  return text.toWellFormed().replaceAll("\0", "\uFFFD");
 }
 
 /** What is wrong with the tag, to follow its position: ` must be lower case`. */
