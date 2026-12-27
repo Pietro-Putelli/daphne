@@ -3,6 +3,7 @@
 export {
   parseDocument,
   parseFile,
+  parseProblem,
   type ParsedDocument,
   type ParseResult,
 } from "./parse";

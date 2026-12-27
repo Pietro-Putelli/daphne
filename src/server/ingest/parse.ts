@@ -110,3 +110,21 @@ export function parseDocument({
     ? parsePlainText({ text, fileName })
     : parseMarkdown({ text, fileName });
 }
+
+/** Why a file has no section tree, for logs: never quotes its text. */
+export function parseProblem(
+  parsed: Exclude<ParseResult, { kind: "parsed" }>,
+): string {
+  switch (parsed.kind) {
+    case "invalid-front-matter":
+      return `invalid front matter: ${parsed.reason}`;
+    case "invalid-record":
+      return `invalid record: ${parsed.reason}`;
+    case "extraction-failed":
+      return `text extraction failed: ${parsed.reason}`;
+    case "no-text":
+      return "no text extracted (a scan? enable OCR for the data source)";
+    default:
+      return parsed.kind;
+  }
+}

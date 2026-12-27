@@ -23,6 +23,7 @@ import {
   isPdfFileName,
   isSupportedFileName,
   parseFile,
+  parseProblem,
   type ParseResult,
 } from "./parse";
 import { ExtractionError } from "./pdf";
@@ -607,23 +608,6 @@ async function forEachConcurrently<T>(
   await Promise.all(
     Array.from({ length: Math.min(concurrency, items.length) }, worker),
   );
-}
-
-function parseProblem(
-  parsed: Exclude<ParseResult, { kind: "parsed" }>,
-): string {
-  switch (parsed.kind) {
-    case "invalid-front-matter":
-      return `invalid front matter: ${parsed.reason}`;
-    case "invalid-record":
-      return `invalid record: ${parsed.reason}`;
-    case "extraction-failed":
-      return `text extraction failed: ${parsed.reason}`;
-    case "no-text":
-      return "no text extracted (a scan? enable OCR for the data source)";
-    default:
-      return parsed.kind;
-  }
 }
 
 function errorMessage(error: unknown): string {

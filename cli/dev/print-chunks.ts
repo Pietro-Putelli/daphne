@@ -13,7 +13,7 @@ import {
   type Tokenizer,
   defaultEmbeddingModel,
 } from "@/server/documents";
-import { parseFile } from "@/server/ingest";
+import { parseFile, parseProblem } from "@/server/ingest";
 import { KNOBS } from "@/server/knobs";
 
 // The model data sources embed with; it decides the tokenizer.
@@ -72,10 +72,7 @@ async function printFile(file: string, bytes: Uint8Array) {
     ocrEnabled: false,
   });
   if (parsed.kind !== "parsed") {
-    console.log(
-      `not parsed: ${parsed.kind}` +
-        ("reason" in parsed ? ` (${parsed.reason})` : ""),
-    );
+    console.log(`not parsed: ${parseProblem(parsed)}`);
     return;
   }
 

@@ -18,7 +18,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { isValidDocumentId } from "@/server/documents";
-import { parseDocument } from "@/server/ingest";
+import { parseDocument, parseProblem } from "@/server/ingest";
 import { listObjects, putObject, sourcesPrefix } from "@/server/storage";
 import {
   appOf,
@@ -250,8 +250,7 @@ async function convertItems(items: Item[]): Promise<RecordFile[] | null> {
       bytes: new TextEncoder().encode(body),
     });
     if (parsed.kind !== "parsed") {
-      const reason = "reason" in parsed ? ` (${parsed.reason})` : "";
-      addProblem(`${app}: not parsed: ${parsed.kind}${reason}`);
+      addProblem(`${app}: not parsed: ${parseProblem(parsed)}`);
       continue;
     }
     if (!isValidDocumentId(key)) {

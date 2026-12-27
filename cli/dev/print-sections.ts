@@ -10,7 +10,7 @@ import {
   sectionText,
   type Section,
 } from "@/server/documents";
-import { parseFile } from "@/server/ingest";
+import { parseFile, parseProblem } from "@/server/ingest";
 
 const maxShownChars = 90;
 
@@ -49,10 +49,7 @@ async function printFile(file: string, bytes: Uint8Array) {
     ocrEnabled: false,
   });
   if (result.kind !== "parsed") {
-    console.log(
-      `not parsed: ${result.kind}` +
-        ("reason" in result ? ` (${result.reason})` : ""),
-    );
+    console.log(`not parsed: ${parseProblem(result)}`);
     return;
   }
 

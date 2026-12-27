@@ -24,7 +24,7 @@ import {
   defaultEmbeddingModel,
 } from "@/server/documents";
 import { getDb } from "@/server/db";
-import { parseFile } from "@/server/ingest";
+import { parseFile, parseProblem } from "@/server/ingest";
 
 // The model new data sources embed with.
 const embeddingModel = defaultEmbeddingModel;
@@ -87,7 +87,7 @@ async function upsertFile(
     ocrEnabled: dataSource.ocrEnabled,
   });
   if (parsed.kind !== "parsed") {
-    console.log(`not parsed: ${parsed.kind}`);
+    console.log(`not parsed: ${parseProblem(parsed)}`);
     process.exitCode = 1;
     return;
   }
