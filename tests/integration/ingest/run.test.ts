@@ -20,7 +20,7 @@ import {
   type DocumentRevision,
 } from "@/server/documents";
 import { qdrantUrl, tikaUrl } from "@/server/env";
-import { runIngest, type IngestEvent } from "@/server/ingest";
+import { runIngest, type AppRecord, type IngestEvent } from "@/server/ingest";
 import { documentInput } from "../../support/documents";
 import { embeddingFailsMarker, fakeOpenAi } from "../../support/fake-openai";
 import {
@@ -223,6 +223,78 @@ describe("runIngest", () => {
     expect((await latestOf(name)).get("a.md")?.sourceUpdatedAt).toEqual(
       touched,
     );
+  });
+
+  test("a record is as recent as it says, and is read again only when its bytes change", async () => {
+    const name = newFolder("records");
+    const key = `sources/${name}/INT-4928.record.json`;
+    const ticket: AppRecord = {
+      title: "INT-4928: Badge readers return 500",
+      author: "Maya Chen",
+      createdAt: "2026-03-10T00:00:00Z",
+      updatedAt: "2026-03-13T00:00:00Z",
+      tags: ["status:in_progress"],
+      body: "Two doors reject every badge.",
+      messages: [],
+    };
+    const latest = async () =>
+      (await latestOf(name)).get("INT-4928.record.json");
+
+    bucket.put({ key, body: JSON.stringify(ticket) });
+    await ingest(name);
+    const first = await latest();
+    bucket.takeDownloads();
+    openAi.takeReceived();
+
+    expect(first?.sourceUpdatedAt).toEqual(new Date("2026-03-13T00:00:00Z"));
+
+    // The same bytes, uploaded again later.
+    bucket.put({
+      key,
+      body: JSON.stringify(ticket),
+      lastModified: new Date("2026-12-02T10:00:00Z"),
+    });
+    const sameBytes = await ingest(name);
+
+    expect(sameBytes.events).toEqual([]);
+    expect(sameBytes.counts.unchanged).toBe(1);
+    expect(bucket.takeDownloads()).toEqual([]);
+
+    // The ticket is closed: found by its new status, with nothing embedded.
+    const closed = {
+      ...ticket,
+      updatedAt: "2026-03-14T09:30:00Z",
+      tags: ["status:done"],
+    };
+    bucket.put({ key, body: JSON.stringify(closed) });
+    const moved = await ingest(name);
+
+    expect(moved.events).toEqual([{ outcome: "metadata-updated", key }]);
+    expect(openAi.takeReceived()).toEqual([]);
+    expect(await latest()).toMatchObject({
+      tags: ["status:done"],
+      sourceUpdatedAt: new Date("2026-03-14T09:30:00Z"),
+    });
+
+    // Other spacing: the same item in other bytes, so read only once more.
+    bucket.put({ key, body: JSON.stringify(closed, null, 2) });
+    await ingest(name);
+    bucket.takeDownloads();
+    const settled = await ingest(name);
+
+    expect(settled.counts.unchanged).toBe(1);
+    expect(bucket.takeDownloads()).toEqual([]);
+
+    // Nobody knows when it changed: the upload time stands in.
+    const uploaded = new Date("2026-12-03T10:00:00Z");
+    bucket.put({
+      key,
+      body: JSON.stringify({ ...closed, updatedAt: null }),
+      lastModified: uploaded,
+    });
+    await ingest(name);
+
+    expect((await latest())?.sourceUpdatedAt).toEqual(uploaded);
   });
 
   test("deletes documents whose file is gone or no longer readable, but not one the listing missed", async () => {
