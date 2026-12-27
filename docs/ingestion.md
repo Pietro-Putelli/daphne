@@ -242,8 +242,9 @@ and cuts inside one only when that block alone is too big.
 Files must be valid UTF-8; an invalid file is reported, not indexed with
 replacement characters. A byte-order mark is stripped and Windows line
 endings are normalised. A JSON escape in a [record](#app-data-records) can hold
-NUL, which Postgres refuses, or half an emoji, which Qdrant refuses: each
-becomes `�`, so that one character doesn't keep the whole item out.
+NUL, which Postgres refuses, or half an emoji, which Qdrant refuses. A run of
+NULs, or half an emoji, becomes one `�`, so that a character doesn't keep the
+whole item out.
 
 ### PDFs: Apache Tika
 

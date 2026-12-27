@@ -167,9 +167,12 @@ function readRecord(
  * which Postgres refuses, and half an emoji, which Qdrant refuses and a
  * program leaves when it cuts text by length. Either would stop the
  * document's write halfway, or fail every answer that quotes the text.
+ *
+ * A run of NULs, as in a pasted binary dump, becomes one "�": the tokenizer
+ * takes seconds on thousands of the same character, and nothing can stop it.
  */
 function cleanText(text: string): string {
-  return text.toWellFormed().replaceAll("\0", "\uFFFD").replace(/\r\n?/g, "\n");
+  return text.toWellFormed().replace(/\0+/g, "\uFFFD").replace(/\r\n?/g, "\n");
 }
 
 /** What is wrong with the tag, to follow its position: ` must be lower case`. */
