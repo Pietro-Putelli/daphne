@@ -63,7 +63,7 @@ export function parseRecord(text: string): ParseResult {
   const sections = [
     ...(record.body === null
       ? []
-      : markdownSections({ text: withLineFeeds(record.body), title })),
+      : markdownSections({ text: record.body, title })),
     ...record.messages
       .map(messageSection)
       .filter((section) => section.sections.length > 0),
@@ -90,13 +90,8 @@ function messageSection({ author, at, text }: AppMessage): Section {
   return {
     prefix: author && `>> ${heading.filter(Boolean).join(" ")}:\n`,
     content: null,
-    sections: paragraphSections(withLineFeeds(text)),
+    sections: paragraphSections(text),
   };
-}
-
-/** The file's own line endings are already `\n`; those inside a JSON string aren't. */
-function withLineFeeds(text: string): string {
-  return text.replace(/\r\n?/g, "\n");
 }
 
 type Invalid = { kind: "invalid"; reason: string };
@@ -111,7 +106,7 @@ function readRecord(
   let data: unknown;
   try {
     data = JSON.parse(text, (_key, value: unknown) =>
-      typeof value === "string" ? storableText(value) : value,
+      typeof value === "string" ? cleanText(value) : value,
     );
   } catch {
     // The parser's message can quote the file.
@@ -169,13 +164,14 @@ function readRecord(
 }
 
 /**
- * Replaces with "�" what a JSON escape can hold and the stores refuse: NUL,
- * and half an emoji, which a program leaves when it cuts text by length.
- * Qdrant or Postgres would fail on it halfway through writing the document,
- * and again on every run.
+ * Undoes what a JSON escape can put in a text, where the file's own checks
+ * don't see it. Windows line endings become `\n`. Two things become "�": NUL,
+ * which Postgres refuses, and half an emoji, which Qdrant refuses and a
+ * program leaves when it cuts text by length. Either would stop the
+ * document's write halfway, or fail every answer that quotes the text.
  */
-function storableText(text: string): string {
-  return text.toWellFormed().replaceAll("\0", "\uFFFD");
+function cleanText(text: string): string {
+  return text.toWellFormed().replaceAll("\0", "\uFFFD").replace(/\r\n?/g, "\n");
 }
 
 /** What is wrong with the tag, to follow its position: ` must be lower case`. */
