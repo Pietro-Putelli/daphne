@@ -131,8 +131,11 @@ was found returns `No document …; it may have been deleted.`
 - **Output:** one tag per line, with the number of documents that have it.
   Without a query, one kind per line. At most 50 lines, and no refs.
 - **Code:** `findTags` and `listTagKeys` in `src/server/documents/browse.ts`.
-- **Cost:** every lookup reads the tags of all documents in scope: 15 to 20 ms
-  for 2,401 documents, about 170 ms for 96,000. A table of tags would avoid it.
+- **Cost:** every lookup reads the tags of all documents in scope, and so does
+  the check behind [the hints](#the-hints), on every call with `tags`. It takes
+  about 20 ms for 2,401 documents. For 96,000, the same ones copied 40 times, it
+  takes about 0.1 s, but 0.75 s without a query, which sorts every tag of every
+  document to count the kinds. A table of tags would avoid it.
 
 ### `list_folder`
 
@@ -239,8 +242,12 @@ about them:
   none".
 - **Related tags that the filter left out.** Without them, the results for
   `status:Closed` look complete while most closed tickets are `status:Resolved`.
-- **Related** are tags spelled alike, then all others of a kind with at most 30,
-  the most used first.
+- **Related** are the other tags of the same kind: all of them when the kind has
+  at most 30, else those spelled alike. For a tag that doesn't exist, they are
+  also the tags of other kinds spelled alike.
+- **Their order:** first the same value, then the same kind, then other kinds;
+  within each, the closest spelling, then the most used. The tags of the filter
+  take turns, so that none of them fills the list.
 - **Nothing is added to the filter by itself:** "Asha Patel" is one letter from
   "Aisha Patel", as "NimbusHealth" is from "Nimbus Health", and only one of the
   pairs is the same.
