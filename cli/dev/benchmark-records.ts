@@ -125,7 +125,8 @@ export function appOf(path: string): BenchmarkApp {
 function slackThread({ json }: BenchmarkItem) {
   const messages = threadMessages({
     text: contentFields(json)
-      .map((field) => contentText(json[field]))
+      .flatMap((field) => listOf(json, field))
+      .map(withLineBreaks)
       .join("\n"),
     participants: listOf(json, "participants"),
   });
