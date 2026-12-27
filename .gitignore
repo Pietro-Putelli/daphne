@@ -35,3 +35,6 @@ next-env.d.ts
 # Local research notes; not committed
 /docs/research/
 /docs/plans/
+
+# The benchmark's files, downloaded by `bun run benchmark:seed`
+/dev/benchmark/

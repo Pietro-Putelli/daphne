@@ -35,6 +35,17 @@ Debug commands: `bun run sections <path>` prints section trees;
 document without uploading the file (needs `OPENAI_API_KEY`, and the bucket
 for its processed text).
 
+`bun run benchmark:seed [--per-app N] [--dry-run]` fills the bucket with app
+data from a mock company,
+[EnterpriseRAG-Bench](https://github.com/onyx-dot-app/EnterpriseRAG-Bench):
+Slack threads, pull requests, Jira tickets and Confluence pages, as
+[records](#app-data-records). It takes the 402 items that 288 of the
+benchmark's questions need, and N others per app (default 500). It downloads
+about 230 MB into `dev/benchmark/` the first time. Ingesting the default
+2,400 records embeds about 3.7 million tokens, about $0.50.
+`cli/dev/benchmark-records.ts` holds the mapping, and a value without a rule
+stops the command before it uploads anything.
+
 ## Source files
 
 - **One S3 bucket per environment,** also in development. A file's key is
