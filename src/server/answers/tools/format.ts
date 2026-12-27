@@ -86,11 +86,12 @@ export function documentLine(
 ): string {
   const fields = [
     formatId(dataSource, revision.documentId),
-    revision.title.replace(/\s+/g, " ").trim(),
+    escapeDocumentText(revision.title.replace(/\s+/g, " ").trim()),
     `updated ${formatDay(revision.sourceUpdatedAt)}`,
   ];
   if (revision.tags.length > 0) {
-    fields.push(`tags: ${revision.tags.join(", ").replace(/\s+/g, " ")}`);
+    const tags = revision.tags.join(", ").replace(/\s+/g, " ");
+    fields.push(`tags: ${escapeDocumentText(tags)}`);
   }
   return fields.join(" | ");
 }
