@@ -275,7 +275,7 @@ describe("searchDocuments", () => {
         topK: 10,
         filter: { tags: { in: tags } },
       });
-      const browsed = await findDocuments({
+      const { documents: browsed } = await findDocuments({
         dataSources: [dataSource],
         tags,
         limit: 10,

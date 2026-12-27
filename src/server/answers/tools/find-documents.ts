@@ -45,13 +45,22 @@ export const findDocumentsTool: AnswerTool = {
           type: "integer",
           description: `How many documents to return, 1 to ${maxLimit} (default ${defaultLimit}).`,
         },
+        offset: {
+          type: "integer",
+          description:
+            "How many matching documents to skip (default 0). When more documents match, the footer says how many in all and gives the next offset.",
+        },
       },
     },
   },
   run: findDocumentLines,
 };
 
-type FindInput = SearchScope & { title?: string; limit: number };
+type FindInput = SearchScope & {
+  title?: string;
+  limit: number;
+  offset: number;
+};
 
 async function findDocumentLines(
   input: unknown,
@@ -62,11 +71,17 @@ async function findDocumentLines(
     return { ok: false, output: parsed.invalid };
   }
 
-  const { dataSources, under, tags } = parsed;
-  const hints = await getTagHints({ dataSources, under, tags });
+  const { dataSources, under, tags, offset } = parsed;
+  const { documents, total } = await findDocuments(parsed);
+  if (documents.length === 0 && offset > 0) {
+    return {
+      ok: false,
+      output: `offset ${offset} is past the last matching document.`,
+    };
+  }
 
-  const revisions = await findDocuments(parsed);
-  if (revisions.length === 0) {
+  const hints = await getTagHints({ dataSources, under, tags });
+  if (documents.length === 0) {
     return {
       ok: true,
       output: joinLines(nothingFound("documents", tags), hints),
@@ -74,19 +89,22 @@ async function findDocumentLines(
   }
 
   const dataSourceById = new Map(dataSources.map((d) => [d.id, d]));
-  const lines = revisions.flatMap((revision) => {
+  const lines = documents.flatMap((revision) => {
     const dataSource = dataSourceById.get(revision.dataSourceId);
     return dataSource ? [documentLine(dataSource, revision)] : [];
   });
 
-  const { text } = fitLines(lines, (shown) =>
-    joinLines(
-      shown < lines.length
-        ? `[Showing ${shown} of ${lines.length} documents; narrow with title, under or tags.]`
+  // More documents: past the limit, or cut here to fit.
+  const { text } = fitLines(lines, (shown) => {
+    const end = offset + shown;
+    return joinLines(
+      end < total
+        ? `[Documents ${offset + 1}–${end} of ${total}. Continue with offset ${end}, or narrow with title, under or tags.]`
         : null,
       hints,
-    ),
-  );
+    );
+  });
+
   return { ok: true, output: text };
 }
 
@@ -109,10 +127,23 @@ function parseFindInput(
     return limit;
   }
 
+  const offset = readInteger(object, "offset", {
+    min: 0,
+    max: Number.MAX_SAFE_INTEGER,
+  });
+  if (isInvalid(offset)) {
+    return offset;
+  }
+
   const scope = readScope(object, dataSources, parseFolderId);
   if (isInvalid(scope)) {
     return scope;
   }
 
-  return { ...scope, title, limit: limit ?? defaultLimit };
+  return {
+    ...scope,
+    title,
+    limit: limit ?? defaultLimit,
+    offset: offset ?? 0,
+  };
 }

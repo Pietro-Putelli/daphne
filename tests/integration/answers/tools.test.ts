@@ -230,12 +230,19 @@ describe("data sources", () => {
   });
 });
 
-test("the searches of one step share 16 chunks, rounded up", async () => {
+test("the searches of one step share 16 chunks, rounded up, and updatedAfter finds a later document they leave out", async () => {
   const ops = await scratchDataSource("ops");
   // One chunk each, and more of them than any search may return.
   for (let i = 1; i <= 20; i++) {
     await write(ops, [`drill-${i}.md`, { paragraphs: [`Drill number ${i}.`] }]);
   }
+  await write(ops, [
+    "later.md",
+    {
+      paragraphs: ["Nobody runs these any more."],
+      sourceUpdatedAt: new Date("2026-12-02T00:00:00Z"),
+    },
+  ]);
   const conversation = await createConversation([ops.id]);
   const search = { name: "semantic_search", input: { query: "Which drill?" } };
   const chunksIn = (result: LlmToolResult) =>
@@ -243,6 +250,15 @@ test("the searches of one step share 16 chunks, rounded up", async () => {
 
   const alone = await toolResults(conversation, search);
   expect(alone.map(chunksIn)).toEqual([16]);
+  expect(alone[0].output).not.toContain("later.md");
+
+  // The drills are from 2026-12-01, at 10:00: the whole day is left out.
+  const [later] = await toolResults(conversation, {
+    name: "semantic_search",
+    input: { ...search.input, updatedAfter: "2026-12-01" },
+  });
+  expect(chunksIn(later)).toBe(1);
+  expect(later.output).toContain("later.md");
 
   // The other tools take no share: 16 / 3, not 16 / 4.
   const [, ...together] = await toolResults(
@@ -253,6 +269,51 @@ test("the searches of one step share 16 chunks, rounded up", async () => {
     search,
   );
   expect(together.map(chunksIn)).toEqual([6, 6, 6]);
+});
+
+test("find_documents says how many documents match, and its offsets reach every one of them once", async () => {
+  const ops = await scratchDataSource("ops");
+  const numbers = Array.from({ length: 60 }, (_, i) =>
+    String(i + 1).padStart(2, "0"),
+  );
+  for (const number of numbers) {
+    // The limit cuts the first page. The last ten lines are over 8,000
+    // characters together, so their length cuts the second.
+    const isLong = Number(number) > 50;
+    await write(ops, [
+      `drill-${number}.md`,
+      {
+        title: `Drill ${number}${isLong ? " long".repeat(90) : ""}`,
+        tags: isLong ? ["drill", "x".repeat(500)] : ["drill"],
+        paragraphs: ["Text."],
+      },
+    ]);
+  }
+  await write(ops, ["other.md", { title: "Drill", paragraphs: ["Text."] }]);
+  const conversation = await createConversation([ops.id]);
+  const find = (offset: number) => ({
+    name: "find_documents",
+    input: { tags: ["drill"], limit: 50, offset },
+  });
+
+  const pages: string[][] = [];
+  let offset: number | undefined = 0;
+  // Bounded, so an offset that doesn't move on fails instead of hanging.
+  while (offset !== undefined && pages.length < 10) {
+    const [{ output }] = await toolResults(conversation, find(offset));
+    expect(output.length).toBeLessThanOrEqual(8_000);
+    pages.push(output.match(/drill-\d+(?=\.md \|)/g) ?? []);
+
+    const next = output.match(/ of 60\. Continue with offset (\d+)/)?.[1];
+    offset = next === undefined ? undefined : Number(next);
+  }
+
+  expect(pages[0]).toHaveLength(50);
+  expect(pages.length).toBeGreaterThan(2);
+  expect(pages.flat()).toEqual(numbers.map((number) => `drill-${number}`));
+
+  const [pastTheEnd] = await toolResults(conversation, find(60));
+  expect(pastTheEnd.isError).toBe(true);
 });
 
 describe("read_document", () => {

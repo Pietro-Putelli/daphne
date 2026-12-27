@@ -7,7 +7,13 @@ import { queryTokensError, searchLimits } from "@/server/retrieval";
 import { refsExhausted } from "../citations";
 import { parseId } from "../ids";
 import { documentOpenTag, escapeDocumentText, joinLines } from "./format";
-import { isInvalid, readInputObject, readText, type Invalid } from "./input";
+import {
+  isInvalid,
+  readDay,
+  readInputObject,
+  readText,
+  type Invalid,
+} from "./input";
 import {
   getTagHints,
   nothingFound,
@@ -16,6 +22,8 @@ import {
   type SearchScope,
 } from "./tag-filter";
 import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
+
+const dayMs = 24 * 60 * 60 * 1_000;
 
 export const semanticSearchTool: AnswerTool = {
   definition: {
@@ -37,6 +45,11 @@ export const semanticSearchTool: AnswerTool = {
             'Only search inside this data source, folder or document id, e.g. "handbook/", "handbook/travel/" or "handbook/travel/expenses.md".',
         },
         tags: tagsProperty,
+        updatedAfter: {
+          type: "string",
+          description:
+            "Only search documents whose updated date is after this day, as YYYY-MM-DD. Pass the updated date of a document you found to look for a later one that changed what it says.",
+        },
       },
       required: ["query"],
     },
@@ -44,7 +57,14 @@ export const semanticSearchTool: AnswerTool = {
   run: searchChunks,
 };
 
-type SearchInput = SearchScope & { query: string };
+type SearchInput = SearchScope & { query: string; updatedAfter?: Date };
+
+/**
+ * An empty search after a day could pass for proof that nothing changed since,
+ * but files imported together share one updated date, however old their text.
+ */
+const emptyAfterDayNote =
+  "[Only documents updated after that day were searched. The updated date is when a file last changed, and a newer text can have an older one, so this does not show that nothing changed.]";
 
 async function searchChunks(
   input: unknown,
@@ -60,7 +80,7 @@ async function searchChunks(
     return { ok: false, output: refsExhausted };
   }
 
-  const { query, dataSources, under, tags } = parsed;
+  const { query, dataSources, under, tags, updatedAfter } = parsed;
   const hints = await getTagHints({ dataSources, under, tags });
 
   const hits = await searchDocuments({
@@ -70,10 +90,20 @@ async function searchChunks(
     filter: {
       ...(under !== undefined && { parents: { in: [under] } }),
       ...(tags !== undefined && { tags: { in: tags } }),
+      // From the next day on: results show only the day, so a document's own
+      // date must leave it out, whatever its time.
+      ...(updatedAfter !== undefined && {
+        sourceUpdatedAt: { gte: new Date(updatedAfter.getTime() + dayMs) },
+      }),
     },
   });
   if (hits.length === 0) {
-    return { ok: true, output: joinLines(nothingFound("chunks", tags), hints) };
+    const output = joinLines(
+      nothingFound("chunks", tags),
+      updatedAfter ? emptyAfterDayNote : null,
+      hints,
+    );
+    return { ok: true, output };
   }
 
   const blocks = groupByDocument(hits).map((document, i) =>
@@ -109,8 +139,11 @@ function parseSearchInput(
   if (isInvalid(query)) return query;
   if (query === undefined) return { invalid: "query is required." };
 
+  const updatedAfter = readDay(object, "updatedAfter");
+  if (isInvalid(updatedAfter)) return updatedAfter;
+
   const scope = readScope(object, dataSources, parseId);
-  return isInvalid(scope) ? scope : { ...scope, query };
+  return isInvalid(scope) ? scope : { ...scope, query, updatedAfter };
 }
 
 type DocumentHits = { first: SearchHit; chunks: SearchHit[] };

@@ -32,7 +32,8 @@ kind together. Below the results, the tool gives hints for a better filter: see
 ### `semantic_search`
 
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
-  document id); `tags?`.
+  document id); `tags?`; `updatedAfter?` (a day, `2026-01-10`: documents whose
+  updated date is later, in UTC).
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,
@@ -40,6 +41,13 @@ kind together. Below the results, the tool gives hints for a better filter: see
   `[…]` where text was skipped. `under` with a document id searches inside
   that one document: every chunk's `parents` start with its own document id,
   so the folder filter works for documents too.
+- **Looking for a later document:** results are ordered by meaning, so a newer
+  document can lose its place to older ones that say nearly the same. After
+  finding a runbook updated on 2026-01-10, the model can repeat the search with
+  `updatedAfter: "2026-01-10"`, which leaves out the runbook and everything
+  older. The updated date is when the file last changed, and files imported
+  together share one, so an empty result says that it doesn't prove that
+  nothing changed.
 - **Output:** one block per document, tagged with its citation ref:
 
 ```
@@ -84,13 +92,21 @@ was found returns `No document …; it may have been deleted.`
 
 ### `find_documents`
 
-- **Input:** `title?`, `under?`, `tags?`, `limit?` (1–50, default 20).
+- **Input:** `title?`, `under?`, `tags?`, `limit?` (1–50, default 20);
+  `offset?` to continue.
 - **How:** looks up latest revisions in Postgres. `title` matches part of a
   title in any case, or a close spelling (`falover` finds "failover"):
-  titles containing it first, then the closest spellings.
+  titles containing it first, then the closest spellings. Without `title`,
+  documents are sorted by title.
 - **Output:** one line per document, no ref, because a title is not
   evidence:
   `engineering-handbook/runbooks/incidents/database-failover.md | Runbook: Postgres primary failover | updated 2026-12-22 | tags: runbook, postgres, incident`
+
+  While more documents match, a footer gives the number of all of them and
+  where to continue. The first 20 of 101 matches end with
+  `[Documents 1–20 of 101. Continue with offset 20, or narrow with title, under or tags.]`.
+  No footer means the list has reached the end. An `offset` past the last
+  match is an error.
 
 ### `find_tags`
 

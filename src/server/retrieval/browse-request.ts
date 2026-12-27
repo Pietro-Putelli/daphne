@@ -138,7 +138,7 @@ export async function runBrowse(
   const view = viewFor(dataSources);
 
   if (finding) {
-    const documents = await findDocuments({
+    const { documents } = await findDocuments({
       dataSources,
       title,
       tags,
