@@ -305,7 +305,12 @@ function comments(json: Record<string, unknown>): AppRecord["messages"] {
  */
 function commentMessage(comment: string): AppRecord["messages"][number] {
   const unread = { author: null, at: null, text: comment };
-  const parts = /^([^\n]{1,90}?)(?::\s+|:?\n)([\s\S]+)$/.exec(comment);
+  // A dash ends a header only after a bracket and not before a date, as in
+  // `Priya Shah (Support) — text`. Elsewhere it stands inside the header.
+  const parts =
+    /^((?:\S+T\d\d:\d\d:\s)?[^\n]{1,90}?)(?::\s+|:?\n|(?<=\))\s+—(?!\s+\d{4}-)\s+)([\s\S]+)$/.exec(
+      comment,
+    );
   if (!parts) return unread;
 
   const [, header, text] = parts;
@@ -315,16 +320,17 @@ function commentMessage(comment: string): AppRecord["messages"][number] {
     );
   const author = header
     .replace(date?.[0] ?? "", " ")
-    .replace(/\[\s*\]|\(\s*\)/g, " ")
-    .replace(/^[\s\-–—|,.\]]+|[\s\-–—|,[]+$/g, "")
+    .replace(/[[\]]|\(\s*\)/g, " ")
+    .replace(/^[\s\-–—|,.:]+|[\s\-–—|,]+$/g, "")
     .replace(/\s+/g, " ")
-    .replace(/^\((.*)\)$/, "$1");
+    .replace(/^\(([^()]*)\)/, "$1");
 
+  // A full stop before a space ends a sentence, but not in `J. Alvarez`.
   const isName =
     /^[\p{L}@]/u.test(author) &&
     author.length <= 60 &&
-    author.split(" ").length <= 7 &&
-    !/["`]|[.;!?]\s/.test(author);
+    author.split(" ").length <= 9 &&
+    !/["`]|[;!?]\s|(?<!\b(?:\p{Lu}|Dr))\.\s/u.test(author);
   if (!isName) return unread;
 
   const [, day, time, zone] = date ?? [];

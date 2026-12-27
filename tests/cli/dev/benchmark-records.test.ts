@@ -27,6 +27,10 @@ const ticket = {
     comments: [
       "2026-03-12 11:03 - Liam O'Connor (SRE): Restarted the proxy.",
       "2026-03-11 - Ana: Same here.",
+      "2026-03-11 09:40 UTC - Data (E. Morales): No other door is affected.",
+      "2026-03-11 (Priya Shah, Support) — Asked the customer: is it all day?",
+      "[SRE - 2026-03-11T10:05Z] Kai Morgan: Moved one reader.",
+      "2026-03-11T10:20: Customer (Jordan Meyers): It works again.",
       "The reader log is attached.",
     ],
     workaround: ["Use the side door.", "Call the desk."],
@@ -65,6 +69,26 @@ describe("toRecord", () => {
             text: "Restarted the proxy.",
           },
           { author: "Ana", at: "2026-03-11", text: "Same here." },
+          {
+            author: "Data (E. Morales)",
+            at: "2026-03-11 09:40 UTC",
+            text: "No other door is affected.",
+          },
+          {
+            author: "Priya Shah, Support",
+            at: "2026-03-11",
+            text: "Asked the customer: is it all day?",
+          },
+          {
+            author: "SRE - Kai Morgan",
+            at: "2026-03-11 10:05 UTC",
+            text: "Moved one reader.",
+          },
+          {
+            author: "Customer (Jordan Meyers)",
+            at: "2026-03-11 10:20",
+            text: "It works again.",
+          },
           { author: null, at: null, text: "The reader log is attached." },
         ],
       },
