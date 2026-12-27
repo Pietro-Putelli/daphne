@@ -274,8 +274,12 @@ export async function runIngest({
  * downloading it.
  *
  * - Documents: same ETag and same upload time.
- * - Records: same ETag only. We store the date written inside the record, which
- *   never matches the upload time.
+ * - Records: same ETag only. We store the date written inside the record, when
+ *   it has one, and that never matches the upload time.
+ *
+ * So a record put back to its earlier bytes right after a write of newer ones
+ * failed halfway counts as unchanged, and search keeps the newer text until
+ * the record changes again or `rechunk` runs.
  */
 function isUpToDate({
   revision,

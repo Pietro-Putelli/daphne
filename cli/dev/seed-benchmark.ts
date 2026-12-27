@@ -3,10 +3,10 @@
 //
 //   bun run benchmark:seed [--per-app <n>] [--dry-run]
 //
-// It takes every item the benchmark's questions need from these four apps, and
-// `--per-app` others from each (default 500), so that search has something to
-// get wrong. A larger number only adds items. `--dry-run` uploads nothing and
-// writes the records to dev/benchmark/records/, to read them.
+// It takes every item needed by the questions that these four apps can answer
+// alone, and `--per-app` others from each (default 500), so that search has
+// something to get wrong. A larger number only adds items. `--dry-run` uploads
+// nothing and writes the records to dev/benchmark/records/, to read them.
 //
 // The items come from the benchmark's own JSON, not from the text files of its
 // releases, which have no author, date or status. Only the files needed are
@@ -209,9 +209,10 @@ async function neededDocuments(): Promise<{
 }
 
 /**
- * Turns the items into records, and reads each one as ingest will. Null when
- * any can't be converted: a value nobody mapped would otherwise be missing
- * from the index without a trace.
+ * Turns the items into records, and reads each one as ingest will. Items
+ * without a required field are left out and counted. Null when any has a value
+ * nobody mapped, or can't be ingested: it would otherwise be missing from the
+ * index without a trace.
  */
 async function convertItems(items: Item[]): Promise<RecordFile[] | null> {
   const files: RecordFile[] = [];

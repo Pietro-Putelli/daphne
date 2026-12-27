@@ -40,9 +40,10 @@ data from a mock company,
 [EnterpriseRAG-Bench](https://github.com/onyx-dot-app/EnterpriseRAG-Bench):
 Slack threads, pull requests, Jira tickets and Confluence pages, as
 [records](#app-data-records). It takes the 402 items that 288 of the
-benchmark's questions need, and N others per app (default 500). It downloads
-about 230 MB into `dev/benchmark/` the first time. Ingesting the default
-2,400 records embeds about 3.7 million tokens, about $0.50.
+benchmark's questions need, and N others per app (default 500). The first run
+downloads the benchmark's files, about 210 MB on disk in `dev/benchmark/`.
+Ingesting the default 2,400 records embeds about 3.7 million tokens, about
+$0.50.
 `cli/dev/benchmark-records.ts` holds the mapping, and a value without a rule
 stops the command before it uploads anything.
 
@@ -77,7 +78,10 @@ with Postgres and processes what changed.
 - **A [record](#app-data-records) is compared by ETag alone.** Its update time
   is the `updatedAt` inside it, so the same bytes are the same record whenever
   they were uploaded. _Rejected:_ storing S3's time as well, in a column that
-  would need rewriting each time the same bytes are uploaded again.
+  would need rewriting each time the same bytes are uploaded again. _Cost:_ a
+  record put back to its earlier bytes right after a write of newer ones
+  failed halfway counts as unchanged, and search keeps the newer text until
+  the record changes or `rechunk` runs.
 - **Skipped keys:** keys directly under `sources/`, hidden files and
   folders (`.name`), unsupported extensions and invalid paths: an empty, `.`
   or `..` part, or a `"`, `<`, `>` or control character, which could break the
@@ -155,6 +159,9 @@ and cuts inside one only when that block alone is too big.
   text whenever the file changes, forcing every chunk to be embedded again.
 - **Note:** the title line is part of every chunk's text and hash, so a
   title change re-embeds the document.
+- **Cost:** the three lines are one heading, so when they take over
+  [64 tokens](#headings-capped-at-64-tokens-each) together, only the first
+  chunk has the end: the author and date go first.
 
 ### Front matter: only title, tags and author
 
@@ -187,23 +194,24 @@ and cuts inside one only when that block alone is too big.
   }
   ```
 
-- **What changes goes in tags, not in the text.** A chunk's hash covers its
-  text: with the status in it, closing a ticket would embed all of it again.
-  The creation date is in the text because it never changes.
+- **What changes goes in tags, not in the text.** A tag can be filtered by, and
+  changing it embeds nothing. A chunk's hash covers its text: a status there
+  would embed its chunk again each time it moved, and one beside the title
+  every chunk. The creation date is in the text because it never changes.
 - **Each message is a section** headed `>> Priya Nair [2026-03-11 09:24]:`, so
   every piece of a long message says who wrote it. Its text isn't read as
   Markdown: a `#` or `*` is what the author typed.
 - **A page's first heading stays,** unless it repeats the title. A Markdown
   file's first `#` heading is its title, but a record has its own, so
   `# Summary` at the top of a page is part of the page.
-- **Tags are checked.** The keys are `status`, `priority`, `assignee`,
-  `author` and `customer`; `status` and `priority` take only the values in
-  `tags.ts`. Everything else is a label, in lower case and without a `:`. An
+- **A record's tags are checked.** The keys are `status`, `priority`,
+  `assignee`, `author` and `customer`; `status` and `priority` take only the
+  values in `tags.ts`. Everything else is a label, in lower case and without a `:`. An
   unknown key or value makes the file "not parsed", so a filter on
   `status:done` can't miss a document tagged `status:resolved`.
 - **`createdAt` and `updatedAt` can be null,** when nobody knows them. The
-  text then has no `$created` line, and the file's upload time stands in for
-  the update time, as for a document.
+  text then has no `$created` line, and the time the file was uploaded when it
+  was ingested stands in for the update time.
 - **Every field must be present,** so a misspelled one is reported, not lost.
   A reason names the field and its position, never its text.
 - **Rejected:**

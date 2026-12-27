@@ -31,7 +31,8 @@ export type ChunkFilter = { documentId?: string };
 
 /**
  * Narrows a search within one data source. `in` keeps chunks with at least
- * one of the values; for tags, at least one of each kind (`groupTagsByKey`).
+ * one of the values; for tags, at least one of each kind (`groupTagsByKey`),
+ * so an empty list of tags filters nothing: `searchDocuments` returns early.
  * `not` drops chunks with any of the values. Time bounds are exact: `gt`
  * excludes the bound, `gte` includes it.
  */

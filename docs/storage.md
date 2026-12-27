@@ -12,7 +12,8 @@ them, how they are indexed, and how the stores stay consistent.
 **Write order:** Qdrant and the processed text first, Postgres last.
 Postgres only names a revision as current once its chunks and text exist.
 After a crash in between, Postgres still points at the previous revision;
-the next run sees the difference and redoes the work.
+the next run sees the difference and redoes the work, except for a
+[record put back to its earlier bytes](ingestion.md#the-ingest-worker).
 
 ## Postgres
 
@@ -513,7 +514,8 @@ Authorization: Bearer $DAPHNE_API_TOKEN
   substring or a close spelling (trigram word similarity ≥ 0.5, set per
   query; the default 0.6 missed "falover" for "failover"), best match first;
   `tags` keeps documents with at least one tag of each kind given, as in
-  [search](search.md#decisions); `under` keeps documents at any depth below a
+  [search](search.md#decisions), and is split at commas, so a tag that holds
+  one can't be given here; `under` keeps documents at any depth below a
   folder.
 - Documents come back without hashes or storage fields: data source,
   document id, revision id, title, type, tags, parents, update time, text

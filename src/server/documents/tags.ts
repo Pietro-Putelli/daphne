@@ -1,7 +1,7 @@
 // The tags with a meaning of their own: `<key>:<value>`, with a fixed set of
 // keys. Whoever writes a tag and whoever filters by it must agree on these
-// lists, so ingest checks tags against them and the search tools show them to
-// the model. Any other tag is a label: free text, e.g. `latency`.
+// lists, so ingest checks a record's tags against them and the search tools
+// show them to the model. Any other tag is a label: free text, e.g. `latency`.
 
 const tagKeys = [
   "status",

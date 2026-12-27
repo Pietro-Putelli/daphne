@@ -11,8 +11,9 @@ import { paragraphSections } from "./text";
  * own fields to these.
  *
  * What never changes goes in the text. What changes, such as a status, goes
- * in `tags`: every chunk's text is hashed, so a status in the text would
- * embed the whole item again each time it moved.
+ * in `tags`, where it can be filtered by: every chunk's text is hashed, so a
+ * status in the text would embed its chunk again each time it moved, and one
+ * beside the title every chunk.
  *
  * Every field must be present, so a misspelled one is reported, not lost.
  */
