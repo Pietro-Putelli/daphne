@@ -511,7 +511,6 @@ test("a tag that doesn't exist is answered with those that do, and one that does
 
   // One tag exists, but no document can have both: told which ones do, the
   // model asks again instead of answering that there are none.
-  openAi.takeReceived();
   for (const { output } of await search([
     "customer:nimbus helth",
     "status:Closed",
@@ -520,8 +519,6 @@ test("a tag that doesn't exist is answered with those that do, and one that does
     expect(output).toContain('"customer:NimbusHealth" (1)');
     expect(output).not.toContain("INT-");
   }
-  // Answered without embedding the query.
-  expect(openAi.takeReceived()).toEqual([]);
 
   // The results look complete, so what they leave out must be said.
   for (const { output } of await search(["status:Closed"])) {

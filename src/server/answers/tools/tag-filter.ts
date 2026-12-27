@@ -3,10 +3,9 @@ import {
   groupTagsByKey,
   maxTitleOrTagLength,
   type DataSource,
-  type TagCheck,
 } from "@/server/documents";
 import type { ParsedId } from "../ids";
-import { fitLines, joinLines, quotedTag, tagCountText } from "./format";
+import { joinLines, quotedTag, tagCountText } from "./format";
 import { isInvalid, readText, readTextList, type Invalid } from "./input";
 
 // Which documents a tool looks at: its `under` and `tags`. Nothing here knows
@@ -16,7 +15,7 @@ import { isInvalid, readText, readTextList, type Invalid } from "./input";
 
 const maxTags = 20;
 /** Related tags one search may name, over all the tags it was given. */
-const maxTagsInNote = 10;
+const maxTagsInHints = 10;
 
 export const tagsProperty = {
   type: "array",
@@ -69,42 +68,51 @@ export function readScope(
 }
 
 /**
- * Gives the model hints for a better tag filter: which other tags exist with
- * the same key, or spelled alike (`checkTags` has the exact rule).
+ * Gives the model hints for a better tag filter: which of its tags don't exist,
+ * and which others have the same key, or are spelled alike (`checkTags` has the
+ * exact rule). Null when there is nothing to say.
  *
  * Example: asked for Nimbus Health's closed tickets, the model filters on
  * `status:Closed` and finds none, because all three are `status:Resolved`. The
- * hint lists the other `status:` tags, so it can add Resolved and search again.
+ * hints list the other `status:` tags, so it can add Resolved and search again.
  *
- * The hint is one of two texts, or neither when there is nothing to add:
- * - `refusal`, when no document can match, as with `status:Done`, which doesn't
- *   exist. The caller returns it instead of searching.
- * - `note`, when documents can match, but other tags are related or one of
- *   several alternatives doesn't exist. The caller searches and puts it after
- *   the results.
+ * The caller searches either way, and puts the hints last in its output: an
+ * empty result reads as "there are none", and any other as "these are all".
  */
 export async function getTagHints({
   tags,
   ...scope
-}: SearchScope): Promise<{ refusal: string | null; note: string | null }> {
-  if (tags === undefined) return { refusal: null, note: null };
+}: SearchScope): Promise<string | null> {
+  if (tags === undefined) return null;
 
   const checks = await checkTags({ ...scope, tags });
-  const existing = new Set(
-    checks.filter((check) => check.exists).map((check) => check.tag),
-  );
-  const canMatch = groupTagsByKey(tags).every((alternatives) =>
-    alternatives.some((tag) => existing.has(tag)),
+  const missing = checks
+    .filter((check) => !check.exists)
+    .map((check) => quotedTag(check.tag));
+
+  // The closest tag of each check first, so that no kind takes all the room.
+  const closest = Array.from({ length: maxTagsInHints }, (_, rank) =>
+    checks.flatMap((check) => check.related.tags[rank] ?? []),
+  ).flat();
+  const related = [...new Set(closest.map(tagCountText))];
+  const hasMore = checks.some(
+    (check) => check.related.total > check.related.tags.length,
   );
 
-  return canMatch
-    ? { refusal: null, note: filterNote(checks) }
-    : { refusal: filterRefusal(checks), note: null };
+  const hints = joinLines(
+    missing.length > 0
+      ? `[No document here has the tag ${shortList(missing)}. Call find_tags, or search without tags.]`
+      : null,
+    related.length > 0
+      ? `[Also in the documents, not in your filter: ${shortList(related, hasMore)}. Add those that mean what the user asked. The counts ignore your other tags.]`
+      : null,
+  );
+  return hints === "" ? null : hints;
 }
 
 /**
  * "No matching chunks.", and why, when tags of several kinds were given: each
- * exists, so it looks as if there were none.
+ * may exist, only not on the same document.
  */
 export function nothingFound(
   what: "chunks" | "documents",
@@ -115,61 +123,8 @@ export function nothingFound(
     : `No matching ${what}.`;
 }
 
-function filterRefusal(checks: TagCheck[]): string {
-  const missing = checks.filter((check) => !check.exists);
-  const existing = checks
-    .filter((check) => check.exists)
-    .map((check) => quotedTag(check.tag));
-
-  const { text } = fitLines(missing.map(missingTagLine), (shown) => {
-    const left = missing.length - shown;
-    return joinLines(
-      left > 0 ? `${left} more of your tags don't exist here either.` : null,
-      existing.length > 0
-        ? `Of your tags, these exist: ${shortList(existing)}.`
-        : null,
-      "Nothing was searched. Try again with the tags that fit, call find_tags, or search without tags.",
-    );
-  });
-  return text;
-}
-
-function missingTagLine({ tag, related }: TagCheck): string {
-  const start = `No document here has the tag ${quotedTag(tag)}`;
-  if (related.total === 0) return `${start}, and none is spelled like it.`;
-
-  const left = related.total - related.tags.length;
-  const similar = related.tags.map(tagCountText).join(", ");
-  return `${start}. Closest: ${similar}${left > 0 ? `, and ${left} more` : ""}.`;
-}
-
-function filterNote(checks: TagCheck[]): string | null {
-  const missing = checks
-    .filter((check) => !check.exists)
-    .map((check) => quotedTag(check.tag));
-
-  // The closest tag of each check first, so that no kind takes all the room.
-  const closest = Array.from({ length: maxTagsInNote }, (_, rank) =>
-    checks.flatMap((check) => check.related.tags[rank] ?? []),
-  ).flat();
-  const related = [...new Set(closest.map(tagCountText))];
-  const hasMore = checks.some(
-    (check) => check.related.total > check.related.tags.length,
-  );
-
-  const note = joinLines(
-    missing.length > 0
-      ? `[No document here has the tag ${shortList(missing)}.]`
-      : null,
-    related.length > 0
-      ? `[Also in the documents, not in your filter: ${shortList(related, hasMore)}. Add those that mean what the user asked. The counts ignore your other tags.]`
-      : null,
-  );
-  return note === "" ? null : note;
-}
-
 /** Joins the first texts, and says when some are left out, here or before. */
 function shortList(texts: string[], hasMore = false): string {
-  const list = texts.slice(0, maxTagsInNote).join(", ");
-  return hasMore || texts.length > maxTagsInNote ? `${list}, and more` : list;
+  const list = texts.slice(0, maxTagsInHints).join(", ");
+  return hasMore || texts.length > maxTagsInHints ? `${list}, and more` : list;
 }

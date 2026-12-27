@@ -63,14 +63,13 @@ async function findDocumentLines(
   }
 
   const { dataSources, under, tags } = parsed;
-  const { refusal, note } = await getTagHints({ dataSources, under, tags });
-  if (refusal) return { ok: true, output: refusal };
+  const hints = await getTagHints({ dataSources, under, tags });
 
   const revisions = await findDocuments(parsed);
   if (revisions.length === 0) {
     return {
       ok: true,
-      output: joinLines(nothingFound("documents", tags), note),
+      output: joinLines(nothingFound("documents", tags), hints),
     };
   }
 
@@ -85,7 +84,7 @@ async function findDocumentLines(
       shown < lines.length
         ? `[Showing ${shown} of ${lines.length} documents; narrow with title, under or tags.]`
         : null,
-      note,
+      hints,
     ),
   );
   return { ok: true, output: text };

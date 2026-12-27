@@ -9,6 +9,7 @@ import { fitLines, joinLines, quotedTag, tagCountText } from "./format";
 import { isInvalid, readInputObject, readText, type Invalid } from "./input";
 import {
   getTagHints,
+  nothingFound,
   readScope,
   tagsProperty,
   type SearchScope,
@@ -61,14 +62,13 @@ async function findTagLines(
   if (isInvalid(parsed)) return { ok: false, output: parsed.invalid };
 
   const { query, ...scope } = parsed;
-  const { refusal, note } = await getTagHints(scope);
-  if (refusal) return { ok: true, output: refusal };
+  const hints = await getTagHints(scope);
 
   const { lines, footer } =
     query === undefined
       ? await listKinds(scope)
       : await listMatches({ ...scope, query });
-  const { text } = fitLines(lines, (shown) => joinLines(footer(shown), note));
+  const { text } = fitLines(lines, (shown) => joinLines(footer(shown), hints));
   return { ok: true, output: text };
 }
 
@@ -84,6 +84,10 @@ async function listMatches({
 }: SearchScope & { query: string }): Promise<Listing> {
   const { tags, total } = await findTags({ ...scope, query, limit: maxLines });
   if (total === 0) {
+    // Without documents, it isn't the spelling that finds nothing.
+    const keys = await listTagKeys(scope);
+    if (keys.length === 0) return noTags(scope);
+
     const isNarrowed = scope.under !== undefined || scope.tags !== undefined;
     const nothing = joinLines(
       `No tag here is spelled like ${quotedTag(query)}. Call find_tags without a query to see the kinds of tags.`,
@@ -103,9 +107,7 @@ async function listMatches({
 
 async function listKinds(scope: SearchScope): Promise<Listing> {
   const keys = await listTagKeys(scope);
-  if (keys.length === 0) {
-    return { lines: [], footer: () => "No document here has tags." };
-  }
+  if (keys.length === 0) return noTags(scope);
 
   return {
     lines: keys.slice(0, maxLines).map(kindLine),
@@ -114,6 +116,14 @@ async function listKinds(scope: SearchScope): Promise<Listing> {
         ? `[Showing ${shown} of ${keys.length} kinds of tags; narrow with under or tags, or give a query.]`
         : null,
   };
+}
+
+/** With a tag filter, no tags to list means that no document passed it. */
+function noTags({ tags }: SearchScope): Listing {
+  const nothing = tags
+    ? nothingFound("documents", tags)
+    : "No document here has tags.";
+  return { lines: [], footer: () => nothing };
 }
 
 /** `"customer": 363 tags, 448 documents, e.g. "customer:BrightCart"`. */

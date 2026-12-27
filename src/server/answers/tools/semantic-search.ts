@@ -61,8 +61,7 @@ async function searchChunks(
   }
 
   const { query, dataSources, under, tags } = parsed;
-  const { refusal, note } = await getTagHints({ dataSources, under, tags });
-  if (refusal) return { ok: true, output: refusal };
+  const hints = await getTagHints({ dataSources, under, tags });
 
   const hits = await searchDocuments({
     query,
@@ -74,7 +73,7 @@ async function searchChunks(
     },
   });
   if (hits.length === 0) {
-    return { ok: true, output: joinLines(nothingFound("chunks", tags), note) };
+    return { ok: true, output: joinLines(nothingFound("chunks", tags), hints) };
   }
 
   const blocks = groupByDocument(hits).map((document, i) =>
@@ -83,7 +82,7 @@ async function searchChunks(
   const results = blocks.map((block) => block.output).join("\n\n");
   return {
     ok: true,
-    output: joinLines(results, note),
+    output: joinLines(results, hints),
     sources: blocks.map((block) => block.source),
   };
 }
