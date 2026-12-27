@@ -26,7 +26,13 @@ own block or start another.
 ### `semantic_search`
 
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
-  document id); `tags?` (documents with any of them).
+  document id); `tags?` (at least one tag of each kind given, as in
+  [search](search.md#decisions)).
+- **Tag values:** the description of `tags` lists the keys and what `status`
+  and `priority` can be, because the model can't guess them. When nothing
+  matches and a value isn't one of those, the result says which are:
+  `No matching chunks. status must be one of triage, open, …`. On its own,
+  "no match" reads as "there are none". `find_documents` does the same.
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,

@@ -512,8 +512,9 @@ Authorization: Bearer $DAPHNE_API_TOKEN
 - **Finding** works across up to 100 data sources: `title` matches a
   substring or a close spelling (trigram word similarity ≥ 0.5, set per
   query; the default 0.6 missed "falover" for "failover"), best match first;
-  `tags` keeps documents with at least one of the tags; `under` keeps
-  documents at any depth below a folder.
+  `tags` keeps documents with at least one tag of each kind given, as in
+  [search](search.md#decisions); `under` keeps documents at any depth below a
+  folder.
 - Documents come back without hashes or storage fields: data source,
   document id, revision id, title, type, tags, parents, update time, text
   size and chunk count.

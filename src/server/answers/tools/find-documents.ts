@@ -2,11 +2,13 @@ import { findDocuments, type DataSource } from "@/server/documents";
 import { parseFolderId } from "../ids";
 import { documentLine, fitLines } from "./format";
 import {
+  impossibleTagsHint,
   isInvalid,
   readInputObject,
   readInteger,
   readText,
   readTextList,
+  tagsProperty,
   type Invalid,
 } from "./input";
 import type { AnswerTool, ToolContext, ToolResult } from "./types";
@@ -34,11 +36,7 @@ export const findDocumentsTool: AnswerTool = {
           description:
             'Only documents below this folder or data source, e.g. "handbook/travel/" or "handbook/".',
         },
-        tags: {
-          type: "array",
-          items: { type: "string" },
-          description: "Only documents with at least one of these tags.",
-        },
+        tags: tagsProperty,
         limit: {
           type: "integer",
           description: `How many documents to return, 1 to ${maxLimit} (default ${defaultLimit}).`,
@@ -69,7 +67,8 @@ async function findDocumentLines(
 
   const revisions = await findDocuments(parsed);
   if (revisions.length === 0) {
-    return { ok: true, output: "No matching documents." };
+    const hint = impossibleTagsHint(parsed.tags ?? []);
+    return { ok: true, output: `No matching documents.${hint}` };
   }
 
   const dataSourceById = new Map(parsed.dataSources.map((d) => [d.id, d]));

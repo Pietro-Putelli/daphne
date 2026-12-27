@@ -3,6 +3,7 @@ import { parseInteger, parseText, parseTextArray } from "../db";
 import { qdrantApiKey, qdrantUrl } from "../env";
 import type { DataSource } from "./data-sources";
 import { embeddingDimensions, embeddingModels } from "./embedder";
+import { groupTagsByKey } from "./tags";
 
 // Daphne's only access to Qdrant: no other file imports the client.
 //
@@ -30,8 +31,9 @@ export type ChunkFilter = { documentId?: string };
 
 /**
  * Narrows a search within one data source. `in` keeps chunks with at least
- * one of the values, `not` drops chunks with any of them. Time bounds are
- * exact: `gt` excludes the bound, `gte` includes it.
+ * one of the values; for tags, at least one of each kind (`groupTagsByKey`).
+ * `not` drops chunks with any of the values. Time bounds are exact: `gt`
+ * excludes the bound, `gte` includes it.
  */
 export type ChunkSearchFilter = {
   parents?: { in?: string[]; not?: string[] };
@@ -259,10 +261,15 @@ export async function searchChunkPoints({
   const must = scopedConditions(dataSource, {});
   const mustNot: Schemas["Condition"][] = [];
 
+  const { parents, tags } = filter;
+  if (parents?.in) must.push({ key: "parents", match: { any: parents.in } });
+  for (const group of groupTagsByKey(tags?.in ?? [])) {
+    must.push({ key: "tags", match: { any: group } });
+  }
+
   for (const key of ["parents", "tags"] as const) {
-    const values = filter[key];
-    if (values?.in) must.push({ key, match: { any: values.in } });
-    if (values?.not?.length) mustNot.push({ key, match: { any: values.not } });
+    const values = filter[key]?.not;
+    if (values?.length) mustNot.push({ key, match: { any: values } });
   }
 
   const time = filter.sourceUpdatedAt;

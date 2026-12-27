@@ -4,8 +4,9 @@
 //                  [--under <folder>] [--tags <a,b>] [--top-k <n>]
 //
 // `--under runbooks` keeps chunks of documents below the folder `runbooks/`
-// (any depth); `--tags` keeps chunks of documents with at least one of the
-// tags. Prints each hit's score, document, title and text.
+// (any depth); `--tags` keeps chunks of documents with at least one tag of
+// each kind given: `priority:p1,status:open` needs both. Prints each hit's
+// score, document, title and text.
 import { parseArgs } from "node:util";
 import { getDb } from "@/server/db";
 import { runSearch } from "@/server/retrieval";

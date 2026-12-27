@@ -9,10 +9,12 @@ import { refsExhausted } from "../citations";
 import { parseId } from "../ids";
 import { documentOpenTag, escapeDocumentText } from "./format";
 import {
+  impossibleTagsHint,
   isInvalid,
   readInputObject,
   readText,
   readTextList,
+  tagsProperty,
   type Invalid,
 } from "./input";
 import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
@@ -38,11 +40,7 @@ export const semanticSearchTool: AnswerTool = {
           description:
             'Only search inside this data source, folder or document id, e.g. "handbook/", "handbook/travel/" or "handbook/travel/expenses.md".',
         },
-        tags: {
-          type: "array",
-          items: { type: "string" },
-          description: "Only search documents with at least one of these tags.",
-        },
+        tags: tagsProperty,
       },
       required: ["query"],
     },
@@ -76,7 +74,10 @@ async function searchChunks(
     topK: context.searchTopK,
     filter: parsed.filter,
   });
-  if (hits.length === 0) return { ok: true, output: "No matching chunks." };
+  if (hits.length === 0) {
+    const hint = impossibleTagsHint(parsed.filter.tags?.in ?? []);
+    return { ok: true, output: `No matching chunks.${hint}` };
+  }
 
   const blocks = groupByDocument(hits).map((document, i) =>
     documentBlock(document, context.refs[i], parsed.dataSources),

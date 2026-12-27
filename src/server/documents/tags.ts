@@ -50,7 +50,8 @@ export function closedListProblem(tag: string): string | null {
 /**
  * Groups tags for a filter that wants any tag of each group: one group per
  * key, and one for all labels. A tag with an unknown key, which only a
- * document's front matter can hold, is a label.
+ * document's front matter can hold, is a label. No tags give no group, so a
+ * caller for whom an empty list allows nothing must check for it first.
  */
 export function groupTagsByKey(tags: string[]): string[][] {
   const groups = new Map<string | null, string[]>();

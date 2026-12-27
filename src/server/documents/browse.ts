@@ -1,6 +1,7 @@
 import { getDb, parseText } from "../db";
 import type { DataSource } from "./data-sources";
 import { parseDocumentRevision, type DocumentRevision } from "./revisions";
+import { groupTagsByKey } from "./tags";
 
 // Browsing reads the latest revisions in Postgres: folder listings, title
 // search and tag filters, with no question to embed. Every query keeps
@@ -105,7 +106,8 @@ export async function listFolder({
  * Finds documents across `dataSources`, optionally:
  * - `title`: a substring of the title (any case), or a close spelling of a
  *   word in it (trigram word similarity of at least 0.5), best match first;
- * - `tags`: at least one of the tags;
+ * - `tags`: at least one tag of each kind given (`groupTagsByKey`), so P1
+ *   and in review finds what is both;
  * - `under`: a folder id; documents at any depth below it.
  * Without `title`, results are sorted by title.
  *
@@ -134,7 +136,9 @@ export async function findDocuments({
     sql`data_source_id = ANY(${ids}::bigint[])`,
     sql`status = 'latest'`,
   ];
-  if (tags) conditions.push(sql`tags && ${tags}::text[]`);
+  for (const group of groupTagsByKey(tags ?? [])) {
+    conditions.push(sql`tags && ${group}::text[]`);
+  }
   if (under) conditions.push(sql`parents @> ARRAY[${under}]::text[]`);
 
   const query = title?.trim();
