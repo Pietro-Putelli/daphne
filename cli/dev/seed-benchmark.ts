@@ -23,6 +23,7 @@ import { listObjects, putObject, sourcesPrefix } from "@/server/storage";
 import {
   appOf,
   benchmarkApps,
+  listOf,
   toRecord,
   type BenchmarkApp,
 } from "./benchmark-records";
@@ -42,7 +43,7 @@ const itemsDir = "generated_data/sources";
 
 const uploadsAtOnce = 16;
 
-type Item = { id: string; path: string; isNeeded: boolean };
+type Item = { path: string; isNeeded: boolean };
 
 /** A record ready to upload. */
 type RecordFile = { app: BenchmarkApp; key: string; body: string };
@@ -165,26 +166,21 @@ async function chooseItems(): Promise<Item[]> {
   };
 
   const { questionCount, ids: neededIds } = await neededDocuments();
-  const others = new Map(benchmarkApps.map((app) => [app, 0]));
-  const chosen: Item[] = [...neededIds].map((id) => ({
-    id,
-    path: pathOf(id),
-    isNeeded: true,
-  }));
-  for (const id of Object.keys(index).sort()) {
-    const itemPath = pathOf(id);
-    const app = benchmarkApps.find((name) => itemPath.startsWith(`${name}/`));
-    const count = app && others.get(app);
-    if (count === undefined || count >= perApp || neededIds.has(id)) continue;
-
-    others.set(appOf(itemPath), count + 1);
-    chosen.push({ id, path: itemPath, isNeeded: false });
-  }
+  const otherPaths = Object.keys(index)
+    .filter((id) => !neededIds.has(id))
+    .sort()
+    .map(pathOf);
+  const others = benchmarkApps.flatMap((app) =>
+    otherPaths.filter((other) => other.startsWith(`${app}/`)).slice(0, perApp),
+  );
 
   console.log(
-    `${chosen.length} items: ${neededIds.size} that ${questionCount} questions need, and ${chosen.length - neededIds.size} others.`,
+    `${neededIds.size + others.length} items: ${neededIds.size} that ${questionCount} questions need, and ${others.length} others.`,
   );
-  return chosen;
+  return [
+    ...[...neededIds].map((id) => ({ path: pathOf(id), isNeeded: true })),
+    ...others.map((other) => ({ path: other, isNeeded: false })),
+  ];
 }
 
 /** The documents of every question that these four apps can answer alone. */
@@ -198,9 +194,9 @@ async function neededDocuments(): Promise<{
   for (const file of questionFiles) {
     const text = await Bun.file(path.join(repositoryDir, file)).text();
     for (const line of text.split("\n").filter(Boolean)) {
-      const question: unknown = JSON.parse(line);
-      const documentIds = textList(question, "expected_doc_ids");
-      const sources = textList(question, "source_types");
+      const question = jsonObject(JSON.parse(line), file);
+      const documentIds = listOf(question, "expected_doc_ids");
+      const sources = listOf(question, "source_types");
       if (documentIds.length === 0) continue;
       if (!sources.every((source) => apps.includes(source))) continue;
 
@@ -349,20 +345,16 @@ function countsOf(app: BenchmarkApp): AppCounts {
 }
 
 async function readJsonObject(file: string): Promise<Record<string, unknown>> {
-  const value: unknown = await Bun.file(path.join(repositoryDir, file)).json();
+  return jsonObject(
+    await Bun.file(path.join(repositoryDir, file)).json(),
+    file,
+  );
+}
+
+function jsonObject(value: unknown, file: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`${file} is not a JSON object.`);
   }
 
   return { ...value };
-}
-
-function textList(value: unknown, field: string): string[] {
-  const list: unknown =
-    typeof value === "object" && value !== null
-      ? Reflect.get(value, field)
-      : undefined;
-  return Array.isArray(list)
-    ? list.filter((item) => typeof item === "string")
-    : [];
 }

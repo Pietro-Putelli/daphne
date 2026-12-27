@@ -156,11 +156,7 @@ function pullRequest({ json }: BenchmarkItem) {
       title: `Pull Request #${textOf(json, "pr_number")} [${repo}]: ${textOf(json, "title")}`,
       author: textOf(json, "author") || null,
       createdAt: dayOrTime(textOf(json, "created_at")),
-      updatedAt: latestTime({
-        json,
-        fields: ["created_at", "updated_at", "merged_at"],
-        messages,
-      }),
+      updatedAt: latestTime({ app: "github", json, messages }),
       tags: [
         ...keyedTags({
           status: mappings.github.values.state[textOf(json, "state")],
@@ -169,14 +165,11 @@ function pullRequest({ json }: BenchmarkItem) {
         ...labels(json),
       ],
       body: body(json, {
-        Reviewers: listOf(json, "reviewers"),
-        "Linked issues": [
-          ...listOf(json, "linked_linear"),
-          ...listOf(json, "linked_jira"),
-        ],
-        "Base branch": listOf(json, "base_branch"),
-        "Merge method": listOf(json, "merge_method"),
-        Merged: listOf(json, "merged_at"),
+        Reviewers: ["reviewers"],
+        "Linked issues": ["linked_linear", "linked_jira"],
+        "Base branch": ["base_branch"],
+        "Merge method": ["merge_method"],
+        Merged: ["merged_at"],
       }),
       messages,
     },
@@ -193,11 +186,7 @@ function ticket({ json }: BenchmarkItem) {
       title: `${textOf(json, "key")}: ${textOf(json, "summary")}`,
       author: textOf(json, "reporter") || null,
       createdAt: dayOrTime(textOf(json, "created_at")),
-      updatedAt: latestTime({
-        json,
-        fields: ["created_at", "updated_at"],
-        messages,
-      }),
+      updatedAt: latestTime({ app: "jira", json, messages }),
       tags: [
         ...keyedTags({
           status: status[textOf(json, "status")],
@@ -209,18 +198,15 @@ function ticket({ json }: BenchmarkItem) {
         ...labels(json),
       ],
       body: body(json, {
-        Type: listOf(json, "issue_type"),
-        Severity: listOf(json, "severity"),
-        Components: listOf(json, "components"),
-        Environment: listOf(json, "environment"),
-        "Customer tier": listOf(json, "customer_tier"),
-        "SLA due": listOf(json, "sla_due_at"),
-        "Linked issues": listOf(json, "linked_issues"),
-        "Pull requests": [
-          ...listOf(json, "related_github_prs"),
-          ...listOf(json, "linked_github_prs"),
-        ],
-        Pages: listOf(json, "related_confluence_pages"),
+        Type: ["issue_type"],
+        Severity: ["severity"],
+        Components: ["components"],
+        Environment: ["environment"],
+        "Customer tier": ["customer_tier"],
+        "SLA due": ["sla_due_at"],
+        "Linked issues": ["linked_issues"],
+        "Pull requests": ["related_github_prs", "linked_github_prs"],
+        Pages: ["related_confluence_pages"],
       }),
       messages,
     },
@@ -240,18 +226,14 @@ function page({ path, json }: BenchmarkItem) {
       title: textOf(json, "title"),
       author: textOf(json, "author") || null,
       createdAt: dayOrTime(textOf(json, "created_at")),
-      updatedAt: latestTime({
-        json,
-        fields: ["created_at", "last_updated"],
-        messages: [],
-      }),
+      updatedAt: latestTime({ app: "confluence", json, messages: [] }),
       tags: [...keyedTags({ author: textOf(json, "author") }), ...labels(json)],
       body: body(json, {
-        "Owner team": listOf(json, "owner_team"),
-        Reviewers: listOf(json, "reviewers"),
-        Status: listOf(json, "status"),
-        Confidentiality: listOf(json, "confidentiality"),
-        "Related pages": listOf(json, "related_pages"),
+        "Owner team": ["owner_team"],
+        Reviewers: ["reviewers"],
+        Status: ["status"],
+        Confidentiality: ["confidentiality"],
+        "Related pages": ["related_pages"],
       }),
       messages: [],
     },
@@ -281,9 +263,10 @@ function body(
   );
   const mainField = mainFields.find((field) => fields.includes(field));
 
-  const factLines = Object.entries(facts)
-    .filter(([, values]) => values.length > 0)
-    .map(([name, values]) => `${name}: ${values.join(", ")}`);
+  const factLines = Object.entries(facts).flatMap(([name, factFields]) => {
+    const values = factFields.flatMap((field) => listOf(json, field));
+    return values.length > 0 ? [`${name}: ${values.join(", ")}`] : [];
+  });
   const sections = [
     { heading: "Details", text: factLines.join("\n") },
     ...fields
@@ -419,16 +402,16 @@ function labels(json: Record<string, unknown>): string[] {
  * days, because many items have comments newer than their own update date.
  */
 function latestTime({
+  app,
   json,
-  fields,
   messages,
 }: {
+  app: BenchmarkApp;
   json: Record<string, unknown>;
-  fields: string[];
   messages: AppRecord["messages"];
 }): string {
   const times = [
-    ...fields.map((field) => textOf(json, field)),
+    ...mappings[app].dateFields.map((field) => textOf(json, field)),
     ...messages.map(({ at }) => at?.slice(0, "2026-03-12".length) ?? ""),
   ]
     .filter((time) => time !== "")
@@ -450,7 +433,7 @@ function textOf(json: Record<string, unknown>, field: string): string {
 }
 
 /** A field as a list without empty values. Some lists have one value as text. */
-function listOf(json: Record<string, unknown>, field: string): string[] {
+export function listOf(json: Record<string, unknown>, field: string): string[] {
   const value = json[field];
   const values: unknown[] = Array.isArray(value) ? value : [value];
   return values
