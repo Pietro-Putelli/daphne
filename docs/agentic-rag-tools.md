@@ -19,15 +19,20 @@ seconds fails the same way. `read_document`, `find_documents`, `find_tags` and
 tag inside a document's text shows as `‹document>`, so the text can't end its
 own block or start another.
 
+`semantic_search`, `find_documents` and `find_tags` take `tags`, a filter on
+documents. A document passes when it has at least one of the tags given of each
+kind, written exactly the same. So `["customer:Nimbus Health", "status:Closed",
+"status:Resolved"]` keeps the tickets of Nimbus Health that are closed or
+resolved ([why](search.md#decisions)). Labels, which have no kind, count as one
+kind together. Below the results, the tool gives hints for a better filter: see
+[Finding the right tag](#finding-the-right-tag).
+
 ## The tools
 
 ### `semantic_search`
 
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
-  document id); `tags?` (at least one tag of each kind given, as in
-  [search](search.md#decisions)).
-- **Tags are checked,** as in `find_documents` and `find_tags`: see
-  [Finding the right tag](#finding-the-right-tag).
+  document id); `tags?`.
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,
@@ -91,15 +96,25 @@ was found returns `No document …; it may have been deleted.`
 
 - **Why:** it shows the model which tags exist, before it filters by one. See
   [Finding the right tag](#finding-the-right-tag) for an example.
-- **Input:** `query?`, `under?`, `tags?` (only tags of documents with these).
-- **How:** compares letters in Postgres (`findTags` in
-  `src/server/documents/browse.ts`), ignoring case, spaces and punctuation. A
-  tag matches when its value has the query in it, when it starts with the
-  query, when its value is a close spelling, or when the query names its kind
-  ("customer"). An equal value comes first.
-- **Output:** up to 50 tags, each with the number of documents that have it:
-  `"status:Resolved" (101)`. Without a query, the kinds of tags, one per line:
-  `"customer": 363 tags, 448 documents, e.g. "customer:BrightCart"`. No refs.
+- **Input,** all optional:
+  - `query`: what to look for. Without it, the tool lists the kinds of tags.
+  - `under`: a folder or data source. Looks only at the documents in it.
+  - `tags`: looks only at the documents that have these tags. For example,
+    `{"query":"status","tags":["customer:Nimbus Health"]}` gives the statuses of
+    that customer's tickets: In Progress (4) and Resolved (3).
+- **How:** compares the query with every tag by its letters, not its meaning.
+  Case, spaces and punctuation don't count. The query can be:
+  - a kind, the part of a tag before the `:`: `customer` finds every
+    `customer:…` tag;
+  - a value, or part of one: `health` finds `customer:Nimbus Health`;
+  - the start of a whole tag: `customer nim` finds `customer:NimbusDocs`;
+  - a misspelled value: `nimbus helth` finds `customer:Nimbus Health`.
+- **Order:** first the tags whose value is exactly the query, then those whose
+  kind is, then the closest. Equally close tags go by how many documents have
+  them.
+- **Output:** one tag per line, with the number of documents that have it.
+  Without a query, one kind per line. At most 50 lines, and no refs.
+- **Code:** `findTags` and `listTagKeys` in `src/server/documents/browse.ts`.
 - **Cost:** every lookup reads the tags of all documents in scope: 15 to 20 ms
   for 2,401 documents, about 170 ms for 96,000. A table of tags would avoid it.
 
@@ -141,43 +156,62 @@ and each is tagged `status:Resolved`, not `status:Closed`.
 | doesn't know which kinds of tags exist: `find_tags {"under":"jira/"}`                 | one line per kind: `"status": 6 tags, …`, `"customer": 363 tags, …`                |
 | knows the kind, not its values: `find_tags {"query":"status","under":"jira/"}`        | `"status:In Progress" (438)`, `"status:Resolved" (101)`, `"status:Closed" (15)`, … |
 | misspells a name: `find_tags {"query":"nimbus helth"}`                                | `"customer:Nimbus Health" (7)`, `"customer:NimbusHealth" (4)`                      |
-| asks for a value, not its kind: `find_tags {"query":"closed"}`, or `"status:closed"`  | `"status:Closed" (15)` and others spelled like it, not `status:Resolved`           |
 | guesses a tag that exists: a search with `customer:Nimbus Health` and `status:Closed` | no documents, and **hints**: the other statuses                                    |
 | guesses a tag that doesn't: a search with `customer:Nimbus Health` and `status:Done`  | no documents, and **hints**: `status:Done` doesn't exist, and the real statuses    |
 
 ### How "closed" leads to `status:Resolved`
 
-The model makes this match, not the code: no function, embedding or list says
-that Resolved means closed. The code only shows the model the tags that exist.
+No code knows that Resolved means closed. The model can tell, once it sees that
+the tag exists, so all the code has to do is show it. This is the longest way
+there, when the model starts from the user's own word. The calls are an example;
+the outputs are real, cut at each `…`.
 
-1. **The code lists the statuses,** in one of two ways:
-   - The model asks, with `find_tags {"query":"status"}`. `findTags` returns the
-     tags of that kind. It must ask for the kind alone: "closed" and
-     "status:closed" only find tags spelled like "closed".
-   - The model guesses, and searches with `status:Closed`. `getTagHints` calls
-     `checkTags`, which returns the other tags of the same kind, and the result
-     names them.
-2. **The model chooses.** Reading the list, it can tell that Resolved means
-   closed too. The prompt asks it to give every tag of a kind that means what
-   the user asked.
-3. **The code filters by exact tag.** A new search with `status:Closed` and
-   `status:Resolved` finds the three tickets. `semantic_search` filters in
-   Qdrant (`searchDocuments`), `find_documents` in Postgres (`findDocuments`).
+1. **It looks up "closed".** `findTags` compares letters, so it finds Closed and
+   not Resolved. The call has no `tags` to check, so there are no hints.
 
-| Function      | Runs when                                    | Returns                                                     |
-| ------------- | -------------------------------------------- | ----------------------------------------------------------- |
-| `findTags`    | `find_tags` has a `query`                    | tags spelled like the query, or of the kind it names        |
-| `listTagKeys` | `find_tags` has no `query`                   | the kinds of tags, with counts                              |
-| `getTagHints` | any tool is given `tags`, before it searches | the hints, as text for the model                            |
-| `checkTags`   | `getTagHints` calls it                       | for each tag given: whether it exists, and its related tags |
+   ```
+   find_tags {"query":"closed","under":"jira/"}
 
-`getTagHints` is in `src/server/answers/tools/tag-filter.ts`, the others in
-`src/server/documents/browse.ts`.
+   "status:Closed" (15)
+   ```
 
-_Limits:_ a hint names at most 10 tags, the most used of the kind, then "and
+2. **It filters by that tag,** and nothing matches. But this call has `tags`, so
+   `getTagHints` runs: `checkTags` returns the other tags of the same kind, and
+   the hints name them.
+
+   ```
+   find_documents {"under":"jira/","tags":["customer:Nimbus Health","status:Closed"]}
+
+   No matching documents. …
+   [Also in the documents, not in your filter: … "status:In Progress" (438), … "status:Resolved" (101), … Add those that mean what the user asked. …]
+   ```
+
+3. **It chooses.** Here "closed" and Resolved are matched, by the model alone: it
+   reads the list and can tell that Resolved means closed too. The prompt asks it
+   to give every tag of a kind that means what the user asked.
+4. **It filters by both tags,** and finds the three tickets. The code matches the
+   exact tags: `find_documents` in Postgres (`findDocuments`), `semantic_search`
+   in Qdrant (`searchDocuments`).
+
+   ```
+   find_documents {"under":"jira/","tags":["customer:Nimbus Health","status:Closed","status:Resolved"]}
+
+   … | SUP-1000007: Short-lived SSE disconnects … | … | tags: status:Resolved, …
+   … | SUP-1666666: Sustained 5xx elevation … | … | tags: status:Resolved, …
+   … | SUP-180300: Persistent 5xx pulses … | … | tags: status:Resolved, …
+   ```
+
+Two ways are shorter:
+
+- **It guesses `status:Closed`** without looking it up, and starts at step 2.
+- **It looks up the kind,** with `find_tags {"query":"status"}`. That lists every
+  status, Resolved too, so it goes straight to step 3. Only the kind alone does
+  this: "status:closed" finds the same as "closed".
+
+_Limits:_ the hints name at most 10 tags, the most used of the kind, then "and
 more". In a kind with over 30 tags, such as customers, and among labels, which
-have no kind, it names only tags spelled alike. There the model has to try other
-words with `find_tags`. We haven't tested how reliably a real model does step 2.
+have no kind, they name only tags spelled alike. There the model has to try other
+words with `find_tags`. We haven't tested how reliably a real model does step 3.
 
 ### The hints
 
