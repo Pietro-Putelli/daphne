@@ -75,7 +75,7 @@ terminal      search  "Darwin On the Origin of Species imperfection of the geolo
 
 A clear turns every result up to one tool call into a note. The newest results
 stay: as many as fit in `keptBudgetShare`, and always those of the newest step
-([context.ts:223]). Errors stay too, and so do results shorter than their note
+([context.ts:224]). Errors stay too, and so do results shorter than their note
 ([context.ts:159]).
 
 > Q3: "Which difficulty did he think could be fatal to his theory?"
@@ -110,7 +110,7 @@ there. Q13's second request was 61,621, and a clear took it to 5,774.
 ### Using a cleared passage again
 
 No limit triggers this. The model decides, and the system prompt tells it how
-([prompt.ts:36]):
+([prompt.ts:39]):
 
 | The answer needs                    | The model                                                           |
 | ----------------------------------- | ------------------------------------------------------------------- |
@@ -137,7 +137,7 @@ saved         in message_citations: ref r6u, source_id 322, the same as Q1's
 Clearing never touches `sources`, so the link opens the passage that Q1 cited. In
 the recorded run, the model reopened seven passages here, 167,594 characters.
 
-**Quoting.** A quote is copied only from a tool result in view ([prompt.ts:30]):
+**Quoting.** A quote is copied only from a tool result in view ([prompt.ts:32]):
 
 > Q11: "Quote the exact sentence about the fossil record you cited in your first
 > answer."
@@ -190,7 +190,7 @@ but leave 42,296, still over the limit. So the model writes a summary
 ([fit-context.ts:216], [fit-context.ts:96]).
 
 The newest questions stay word for word: as many as fit in `keptBudgetShare`, and
-always the last answered one, here Q12 ([context.ts:256]). The model writes the
+always the last answered one, here Q12 ([context.ts:257]). The model writes the
 summary from the older questions and answers, without the tool results, and
 merges any earlier summary into it ([summary.ts:73]). It goes in front of Q12:
 
@@ -230,7 +230,7 @@ The model reopens five passages from the summary in one step, again under the ol
 rule. The next request is 56,280, over the 20,000 of `contextBudgetTokens`. A clear would free only 706,
 less than the 3,000 of `minClearBudgetShare`, so this step must be the last
 ([fit-context.ts:98]). The model can't call tools ([loop.ts:288]) and gets one
-more note ([prompt.ts:55]):
+more note ([prompt.ts:68]):
 
 ```
 before        the conversation
@@ -464,7 +464,7 @@ evaluations.
   thinking are lost. `renderMessages` only reads the rows it is given
   ([replay.ts:13]); an edit is saved and read back before it is sent
   ([fit-context.ts:178]); a question shows the day it was asked
-  ([prompt.ts:86]). What isn't in the rows does change old requests: the prompt,
+  ([prompt.ts:100]). What isn't in the rows does change old requests: the prompt,
   the tools, a note's wording and the names of data sources ([replay.ts:17]).
 - **Nothing is deleted.** Making room is one `INSERT` ([context-edits.ts:98]).
   Notes are made while the request is built, and the full text stays in
@@ -480,7 +480,7 @@ evaluations.
 - **`open_ref` never shows another conversation's text.** It looks only in this
   conversation ([sources.ts:137]) and in its data sources ([open-ref.ts:82]).
 - **The results the model is about to read always stay.** A clear never touches
-  the newest step ([context.ts:223]), and a shrink keeps the newest step of the
+  the newest step ([context.ts:224]), and a shrink keeps the newest step of the
   running answer ([fit-context.ts:133]). Overlapping answers can break this rule.
 - **Old thinking is not sent after an edit.** It is left out of the messages
   ([replay.ts:50]) and of the estimate ([context.ts:99]). Overlapping answers can
@@ -503,8 +503,8 @@ evaluations.
 [context.ts:99]: ../src/server/answers/context.ts#L99
 [context.ts:142]: ../src/server/answers/context.ts#L142
 [context.ts:159]: ../src/server/answers/context.ts#L159
-[context.ts:223]: ../src/server/answers/context.ts#L223
-[context.ts:256]: ../src/server/answers/context.ts#L256
+[context.ts:224]: ../src/server/answers/context.ts#L224
+[context.ts:257]: ../src/server/answers/context.ts#L257
 [fit-context.ts:35]: ../src/server/answers/fit-context.ts#L35
 [fit-context.ts:69]: ../src/server/answers/fit-context.ts#L69
 [fit-context.ts:95]: ../src/server/answers/fit-context.ts#L95
@@ -535,10 +535,10 @@ evaluations.
 [loop.ts:334]: ../src/server/answers/loop.ts#L334
 [open-ref.ts:82]: ../src/server/answers/tools/open-ref.ts#L82
 [open-ref.ts:223]: ../src/server/answers/tools/open-ref.ts#L223
-[prompt.ts:30]: ../src/server/answers/prompt.ts#L30
-[prompt.ts:36]: ../src/server/answers/prompt.ts#L36
-[prompt.ts:55]: ../src/server/answers/prompt.ts#L55
-[prompt.ts:86]: ../src/server/answers/prompt.ts#L86
+[prompt.ts:32]: ../src/server/answers/prompt.ts#L32
+[prompt.ts:39]: ../src/server/answers/prompt.ts#L39
+[prompt.ts:68]: ../src/server/answers/prompt.ts#L68
+[prompt.ts:100]: ../src/server/answers/prompt.ts#L100
 [replay.ts:13]: ../src/server/answers/replay.ts#L13
 [replay.ts:17]: ../src/server/answers/replay.ts#L17
 [replay.ts:20]: ../src/server/answers/replay.ts#L20
