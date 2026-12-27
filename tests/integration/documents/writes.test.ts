@@ -391,20 +391,25 @@ describe("upsertDocument", () => {
     expect(await storedChunkTexts(documentId)).toEqual(chunksBefore);
   });
 
-  test("a title or tag over 512 characters is cut, never through an emoji", async () => {
+  test("a title or tag over 512 characters is cut, never through an emoji, and a tag is kept on one line", async () => {
     const documentId = "runbooks/long-title.md";
     // The emoji's two UTF-16 halves sit at positions 512 and 513.
     const title = `${"t".repeat(511)}😀 and more`;
 
     const result = await upsertDocument({
       dataSource: smallChunks,
-      document: documentOf(documentId, { title, tags: ["x".repeat(600)] }),
+      document: documentOf(documentId, {
+        title,
+        tags: ["x".repeat(600), "customer:Acme \n  Corp "],
+      }),
     });
 
     if (result.kind !== "created") throw new Error(result.kind);
     expect(result.revision.title).toBe("t".repeat(511));
-    expect(result.revision.tags).toEqual(["x".repeat(512)]);
-    expect((await storedChunks(documentId))[0].tags).toEqual(["x".repeat(512)]);
+    // On one line, as the tools show it: a filter needs the tag as shown.
+    const tags = ["x".repeat(512), "customer:Acme Corp"];
+    expect(result.revision.tags).toEqual(tags);
+    expect((await storedChunks(documentId))[0].tags).toEqual(tags);
   });
 });
 
