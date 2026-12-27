@@ -90,7 +90,7 @@ export function documentLine(
     `updated ${formatDay(revision.sourceUpdatedAt)}`,
   ];
   if (revision.tags.length > 0) {
-    fields.push(`tags: ${revision.tags.join(", ")}`);
+    fields.push(`tags: ${revision.tags.join(", ").replace(/\s+/g, " ")}`);
   }
   return fields.join(" | ");
 }
