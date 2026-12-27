@@ -31,9 +31,11 @@ answer:  question → make room if the conversation is long → agent loop (sear
 2. [Storage](storage.md): Postgres, Qdrant and their indexes; how they stay
    consistent.
 3. [Search](search.md): from a question to cited passages.
-4. [Agentic RAG](agentic-rag.md): the agent loop, its tools, citations, and
-   how a conversation is replayed to the model, however long it gets.
-5. [Context management](context-management.md): how a long conversation stays
+4. [Agentic RAG](agentic-rag.md): the agent loop, citations, and how a
+   conversation is replayed to the model, however long it gets.
+5. [Agentic RAG tools](agentic-rag-tools.md): what the model can call, and what
+   it gets back.
+6. [Context management](context-management.md): how a long conversation stays
    within the model's budget, with a real example.
 
 ## Principles behind every decision

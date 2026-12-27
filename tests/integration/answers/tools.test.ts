@@ -24,8 +24,8 @@ import {
 // What the model can read through its tools. Each test asks real questions
 // with answerQuestion, over the real Postgres and Qdrant: the scripted model
 // calls the tools, and the test checks the results the model gets back.
-// Expected values come from docs/agentic-rag.md and the documents written
-// here.
+// Expected values come from docs/agentic-rag-tools.md and the documents
+// written here.
 
 installFakeBucket();
 

@@ -1,8 +1,8 @@
 # Context management
 
 How a conversation goes on for as long as the user wants, although a model can
-read only so much at once. [Agentic RAG](agentic-rag.md) covers the answer loop,
-the tools and the citations.
+read only so much at once. [Agentic RAG](agentic-rag.md) covers the answer loop
+and the citations, and [Agentic RAG tools](agentic-rag-tools.md) the tools.
 
 ## 1. The problem and the idea
 
