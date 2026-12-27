@@ -464,7 +464,7 @@ test("tags are shown, still filter inside a folder, and an empty list of them fi
   expect(await found({ under, tags: [] })).toEqual([allInAccess, allInAccess]);
 });
 
-test("the model is told which tags it can filter by", async () => {
+test("the model is told how to filter by tag, and given a tool to find them", async () => {
   const dataSource = await scratchDataSource("offered");
   const conversation = await createConversation([dataSource.id]);
   model.takeRequests();
@@ -473,23 +473,34 @@ test("the model is told which tags it can filter by", async () => {
   await answerQuestion({ conversation, question: "Which P1s are in review?" });
 
   const [request] = model.takeRequests();
-  const keys = ["status:", "priority:", "assignee:", "author:", "customer:"];
+  expect(request.tools.map((tool) => tool.name)).toContain("find_tags");
   for (const name of ["semantic_search", "find_documents"]) {
     const tool = request.tools.find((offered) => offered.name === name);
     const described = JSON.stringify(tool?.inputSchema.properties.tags);
 
-    for (const word of [...keys, "in_review", "p1"]) {
-      expect(described).toContain(word);
-    }
+    expect(described).toContain("find_tags");
   }
 });
 
-test("an empty result names the values that exist when a tag's value can't", async () => {
+test("a tag that doesn't exist is answered with those that do, and one that does with those left out", async () => {
   const dataSource = await scratchDataSource("values");
-  await write(dataSource, [
-    "INT-1.record.json",
-    { paragraphs: ["Badge readers."], tags: ["status:done", "badge"] },
-  ]);
+  await write(
+    dataSource,
+    [
+      "INT-1.record.json",
+      {
+        paragraphs: ["Badge readers."],
+        tags: ["customer:Nimbus Health", "status:Resolved"],
+      },
+    ],
+    [
+      "INT-2.record.json",
+      {
+        paragraphs: ["Badge readers."],
+        tags: ["customer:NimbusHealth", "status:Closed"],
+      },
+    ],
+  );
   const conversation = await createConversation([dataSource.id]);
   const search = (tags: string[]) =>
     toolResults(
@@ -498,16 +509,38 @@ test("an empty result names the values that exist when a tag's value can't", asy
       { name: "find_documents", input: { tags } },
     );
 
-  // "closed" is the app's word for `done`: told so, the model asks again
-  // instead of answering that there are none.
-  for (const { output } of await search(["badge", "status:closed"])) {
-    expect(output).toStartWith("No matching");
-    expect(output).toContain("done");
+  // One tag exists, but no document can have both: told which ones do, the
+  // model asks again instead of answering that there are none.
+  openAi.takeReceived();
+  for (const { output } of await search([
+    "customer:nimbus helth",
+    "status:Closed",
+  ])) {
+    expect(output).toContain('"customer:Nimbus Health" (1)');
+    expect(output).toContain('"customer:NimbusHealth" (1)');
+    expect(output).not.toContain("INT-");
+  }
+  // Answered without embedding the query.
+  expect(openAi.takeReceived()).toEqual([]);
+
+  // The results look complete, so what they leave out must be said.
+  for (const { output } of await search(["status:Closed"])) {
+    expect(output).toContain("INT-2");
+    expect(output).not.toContain("INT-1");
+    expect(output.split("\n").at(-1)).toContain('"status:Resolved" (1)');
   }
 
-  // A status that exists, and a label that is a key's name.
-  for (const { output } of await search(["status:open", "priority"])) {
-    expect(output).toMatch(/^No matching (chunks|documents)\.$/);
+  for (const { output } of await search(["status:Closed", "status:Resolved"])) {
+    expect(output).toContain("INT-1");
+    expect(output).not.toContain("not in your filter");
+  }
+
+  // Both exist, but on different documents.
+  for (const { output } of await search([
+    "customer:Nimbus Health",
+    "status:Closed",
+  ])) {
+    expect(output).toMatch(/^No matching (chunks|documents)\./);
   }
 });
 

@@ -1,25 +1,21 @@
 import {
   searchDocuments,
   type DataSource,
-  type SearchFilter,
   type SearchHit,
 } from "@/server/documents";
 import { queryTokensError, searchLimits } from "@/server/retrieval";
 import { refsExhausted } from "../citations";
 import { parseId } from "../ids";
-import { documentOpenTag, escapeDocumentText } from "./format";
+import { documentOpenTag, escapeDocumentText, joinLines } from "./format";
+import { isInvalid, readInputObject, readText, type Invalid } from "./input";
 import {
-  impossibleTagsHint,
-  isInvalid,
-  readInputObject,
-  readText,
-  readTextList,
+  getTagHints,
+  nothingFound,
+  readScope,
   tagsProperty,
-  type Invalid,
-} from "./input";
+  type SearchScope,
+} from "./tag-filter";
 import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
-
-const maxTags = 20;
 
 export const semanticSearchTool: AnswerTool = {
   definition: {
@@ -48,11 +44,7 @@ export const semanticSearchTool: AnswerTool = {
   run: searchChunks,
 };
 
-type SearchInput = {
-  query: string;
-  dataSources: DataSource[];
-  filter: SearchFilter;
-};
+type SearchInput = SearchScope & { query: string };
 
 async function searchChunks(
   input: unknown,
@@ -68,23 +60,30 @@ async function searchChunks(
     return { ok: false, output: refsExhausted };
   }
 
+  const { query, dataSources, under, tags } = parsed;
+  const { refusal, note } = await getTagHints({ dataSources, under, tags });
+  if (refusal) return { ok: true, output: refusal };
+
   const hits = await searchDocuments({
-    query: parsed.query,
-    dataSources: parsed.dataSources,
+    query,
+    dataSources,
     topK: context.searchTopK,
-    filter: parsed.filter,
+    filter: {
+      ...(under !== undefined && { parents: { in: [under] } }),
+      ...(tags !== undefined && { tags: { in: tags } }),
+    },
   });
   if (hits.length === 0) {
-    const hint = impossibleTagsHint(parsed.filter.tags?.in ?? []);
-    return { ok: true, output: `No matching chunks.${hint}` };
+    return { ok: true, output: joinLines(nothingFound("chunks", tags), note) };
   }
 
   const blocks = groupByDocument(hits).map((document, i) =>
-    documentBlock(document, context.refs[i], parsed.dataSources),
+    documentBlock(document, context.refs[i], dataSources),
   );
+  const results = blocks.map((block) => block.output).join("\n\n");
   return {
     ok: true,
-    output: blocks.map((block) => block.output).join("\n\n"),
+    output: joinLines(results, note),
     sources: blocks.map((block) => block.source),
   };
 }
@@ -100,7 +99,7 @@ async function searchChunks(
  */
 function parseSearchInput(
   input: unknown,
-  scope: DataSource[],
+  dataSources: DataSource[],
 ): SearchInput | Invalid {
   const object = readInputObject(input);
   if (isInvalid(object)) return object;
@@ -111,24 +110,8 @@ function parseSearchInput(
   if (isInvalid(query)) return query;
   if (query === undefined) return { invalid: "query is required." };
 
-  const tags = readTextList(object, "tags", {
-    maxItems: maxTags,
-    maxLength: 200,
-  });
-  if (isInvalid(tags)) return tags;
-
-  // An empty list would match nothing; the model means "no tag filter".
-  const filter: SearchFilter = tags?.length ? { tags: { in: tags } } : {};
-
-  const under = readText(object, "under", { maxLength: 1_000 });
-  if (isInvalid(under)) return under;
-  if (under === undefined) return { query, dataSources: scope, filter };
-
-  const scoped = parseId(under, scope);
-  if ("invalid" in scoped) return scoped;
-  if (scoped.path !== "") filter.parents = { in: [scoped.path] };
-
-  return { query, dataSources: [scoped.dataSource], filter };
+  const scope = readScope(object, dataSources, parseId);
+  return isInvalid(scope) ? scope : { ...scope, query };
 }
 
 type DocumentHits = { first: SearchHit; chunks: SearchHit[] };

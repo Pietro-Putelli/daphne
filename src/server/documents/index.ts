@@ -26,12 +26,7 @@ export {
   type NewDocumentRevision,
 } from "./revisions";
 export { renderDocumentTree, sectionText, type Section } from "./sections";
-export {
-  closedListProblem,
-  priorityValues,
-  statusValues,
-  tagKey,
-} from "./tags";
+export { closedListProblem, groupTagsByKey, tagKey } from "./tags";
 export { loadDocumentText, type DocumentText } from "./texts";
 export { splitDocument, type Chunk, type SplitResult } from "./splitter";
 export { tokenizerFor, type Tokenizer } from "./tokens";
@@ -49,10 +44,17 @@ export {
   type ChunkPoint,
 } from "./vectors";
 export {
+  checkTags,
   defaultBrowseLimit,
   findDocuments,
+  findTags,
   listFolder,
+  listTagKeys,
   maxBrowseLimit,
+  type TagCheck,
+  type TagCount,
+  type TagKeyCount,
+  type TagMatches,
 } from "./browse";
 export {
   maxSearchTopK,
@@ -63,6 +65,7 @@ export {
 export {
   deleteDocument,
   maxDocumentTextBytes,
+  maxTitleOrTagLength,
   upsertDocument,
   type DeleteResult,
   type DocumentInput,

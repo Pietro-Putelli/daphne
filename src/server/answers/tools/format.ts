@@ -1,4 +1,8 @@
-import type { DataSource, DocumentRevision } from "@/server/documents";
+import type {
+  DataSource,
+  DocumentRevision,
+  TagCount,
+} from "@/server/documents";
 import { KNOBS } from "@/server/knobs";
 import { formatId } from "../ids";
 
@@ -94,6 +98,25 @@ export function documentLine(
     fields.push(`tags: ${escapeDocumentText(tags)}`);
   }
   return fields.join(" | ");
+}
+
+/**
+ * `"customer:Nimbus Health"`: a tag, or its kind, in a text of the
+ * application. As a JSON string it can't end its quotes, so whatever a document
+ * uses as a tag, it can't pass for the application's own words.
+ */
+export function quotedTag(tag: string): string {
+  return JSON.stringify(escapeDocumentText(tag.replace(/\s+/g, " ")));
+}
+
+/** `"customer:Nimbus Health" (7)`. */
+export function tagCountText({ tag, documents }: TagCount): string {
+  return `${quotedTag(tag)} (${documents})`;
+}
+
+/** Puts each text on a line of its own, leaving out the nulls. */
+export function joinLines(...texts: (string | null)[]): string {
+  return texts.filter((text) => text !== null).join("\n");
 }
 
 /**

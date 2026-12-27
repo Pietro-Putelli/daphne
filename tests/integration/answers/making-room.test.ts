@@ -49,7 +49,7 @@ import {
 // values come from docs/context-management.md and docs/agentic-rag.md.
 //
 // Every test starts a conversation of its own, with a budget of 20,000 tokens.
-// A request without results is about 1,700 and each read adds about 1,700. So
+// A request without results is about 2,600 and each read adds about 1,700. So
 // a new question makes room after 7 reads (2/3 of the budget), a running
 // answer after 10, a clear must free 2 reads, and 2 reads are kept.
 
@@ -394,7 +394,7 @@ describe("summarizing the oldest questions", () => {
     let ref = "";
     await ask(conversation, "Q-ONE", reads(1), (request) => {
       ref = refIn(resultsIn(request)[0][0]);
-      return thinking("T", 8_000, answerTurn(`A-ONE :cite[${ref}]`));
+      return thinking("T", 7_500, answerTurn(`A-ONE :cite[${ref}]`));
     });
     await ask(conversation, "Q-TWO", thinking("T", 1_000, answerTurn("A-TWO")));
     await ask(

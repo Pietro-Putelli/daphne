@@ -16,6 +16,7 @@ to a stored copy of exactly what the model read.
 | [`semantic_search`](agentic-rag-tools.md#semantic_search) | finds the chunks closest in meaning to a question               | one per document |
 | [`read_document`](agentic-rag-tools.md#read_document)     | reads a document in slices, or only its lines with a given text | one              |
 | [`find_documents`](agentic-rag-tools.md#find_documents)   | looks documents up by title, folder or tag                      | none             |
+| [`find_tags`](agentic-rag-tools.md#find_tags)             | shows which tags exist, to filter by them                       | none             |
 | [`list_folder`](agentic-rag-tools.md#list_folder)         | shows what a folder holds                                       | none             |
 | [`open_ref`](agentic-rag-tools.md#open_ref)               | shows again the text of an earlier ref                          | the same one     |
 

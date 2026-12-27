@@ -497,7 +497,8 @@ Postgres wins: anything in Qdrant without a `latest` row is an orphan.
 ## Browsing
 
 **Code:** `src/server/db/migrations/0001_data_sources_and_documents.sql` (the browse indexes
-below), `src/server/documents/browse.ts` (`listFolder`, `findDocuments`),
+below), `src/server/documents/browse.ts` (`listFolder`, `findDocuments`, and
+`findTags`, described with its [tool](agentic-rag-tools.md#find_tags)),
 `src/server/retrieval/browse-request.ts`, `src/app/api/browse/route.ts`.
 
 ```http

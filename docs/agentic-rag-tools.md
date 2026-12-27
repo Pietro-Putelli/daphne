@@ -14,7 +14,7 @@ arguments can narrow the scope, never widen it, and `parseId` is the only
 place model input becomes a data source. Invalid input, an id outside the
 scope or a failure comes back as an errored result with a short reason the
 model can act on; details go only to the log. A call still running after 60
-seconds fails the same way. `read_document`, `find_documents` and
+seconds fails the same way. `read_document`, `find_documents`, `find_tags` and
 `list_folder` return at most 8,000 characters, footer included. A `<document>`
 tag inside a document's text shows as `‹document>`, so the text can't end its
 own block or start another.
@@ -26,11 +26,10 @@ own block or start another.
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
   document id); `tags?` (at least one tag of each kind given, as in
   [search](search.md#decisions)).
-- **Tag values:** the description of `tags` lists the keys and what `status`
-  and `priority` can be, because the model can't guess them. When nothing
-  matches and a value isn't one of those, the result says which are:
-  `No matching chunks. status must be one of triage, open, …`. On its own,
-  "no match" reads as "there are none". `find_documents` does the same.
+- **Tags are checked first,** as in `find_documents` and `find_tags`. When no
+  document can match, nothing is searched, and the result names the closest
+  tags that exist. Otherwise its last line names related tags that the filter
+  left out.
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,
@@ -89,6 +88,21 @@ was found returns `No document …; it may have been deleted.`
 - **Output:** one line per document, no ref, because a title is not
   evidence:
   `engineering-handbook/runbooks/incidents/database-failover.md | Runbook: Postgres primary failover | updated 2026-12-22 | tags: runbook, postgres, incident`
+
+### `find_tags`
+
+- **Why:** it shows the model which tags exist, before it filters by one.
+- **Input:** `query?`, `under?`, `tags?` (only tags of documents with these).
+- **How:** compares letters in Postgres (`findTags` in
+  `src/server/documents/browse.ts`), ignoring case, spaces and punctuation. A
+  tag matches when its value has the query in it, when it starts with the
+  query, when its value is a close spelling, or when the query names its kind
+  ("customer"). An equal value comes first.
+- **Output:** up to 50 tags, each with the number of documents that have it:
+  `"status:Resolved" (101)`. Without a query, the kinds of tags, one per line:
+  `"customer": 363 tags, 448 documents, e.g. "customer:BrightCart"`. No refs.
+- **Cost:** every lookup reads the tags of all documents in scope: 15 to 20 ms
+  for 2,401 documents, about 170 ms for 96,000. A table of tags would avoid it.
 
 ### `list_folder`
 

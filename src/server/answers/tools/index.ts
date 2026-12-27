@@ -1,4 +1,5 @@
 import { findDocumentsTool } from "./find-documents";
+import { findTagsTool } from "./find-tags";
 import { listFolderTool } from "./list-folder";
 import { openRefTool } from "./open-ref";
 import { readDocumentTool } from "./read-document";
@@ -20,6 +21,7 @@ const toolTimeoutMs = 60_000;
  */
 export const answerTools: AnswerTool[] = [
   findDocumentsTool,
+  findTagsTool,
   listFolderTool,
   openRefTool,
   readDocumentTool,

@@ -1,16 +1,20 @@
 import { findDocuments, type DataSource } from "@/server/documents";
 import { parseFolderId } from "../ids";
-import { documentLine, fitLines } from "./format";
+import { documentLine, fitLines, joinLines } from "./format";
 import {
-  impossibleTagsHint,
   isInvalid,
   readInputObject,
   readInteger,
   readText,
-  readTextList,
-  tagsProperty,
   type Invalid,
 } from "./input";
+import {
+  getTagHints,
+  nothingFound,
+  readScope,
+  tagsProperty,
+  type SearchScope,
+} from "./tag-filter";
 import type { AnswerTool, ToolContext, ToolResult } from "./types";
 
 const defaultLimit = 20;
@@ -47,14 +51,7 @@ export const findDocumentsTool: AnswerTool = {
   run: findDocumentLines,
 };
 
-type FindInput = {
-  dataSources: DataSource[];
-  title?: string;
-  tags?: string[];
-  /** A folder path inside the one data source of `dataSources`. */
-  under?: string;
-  limit: number;
-};
+type FindInput = SearchScope & { title?: string; limit: number };
 
 async function findDocumentLines(
   input: unknown,
@@ -65,30 +62,38 @@ async function findDocumentLines(
     return { ok: false, output: parsed.invalid };
   }
 
+  const { dataSources, under, tags } = parsed;
+  const { refusal, note } = await getTagHints({ dataSources, under, tags });
+  if (refusal) return { ok: true, output: refusal };
+
   const revisions = await findDocuments(parsed);
   if (revisions.length === 0) {
-    const hint = impossibleTagsHint(parsed.tags ?? []);
-    return { ok: true, output: `No matching documents.${hint}` };
+    return {
+      ok: true,
+      output: joinLines(nothingFound("documents", tags), note),
+    };
   }
 
-  const dataSourceById = new Map(parsed.dataSources.map((d) => [d.id, d]));
+  const dataSourceById = new Map(dataSources.map((d) => [d.id, d]));
   const lines = revisions.flatMap((revision) => {
     const dataSource = dataSourceById.get(revision.dataSourceId);
     return dataSource ? [documentLine(dataSource, revision)] : [];
   });
 
   const { text } = fitLines(lines, (shown) =>
-    shown < lines.length
-      ? `[Showing ${shown} of ${lines.length} documents; narrow with title, under or tags.]`
-      : null,
+    joinLines(
+      shown < lines.length
+        ? `[Showing ${shown} of ${lines.length} documents; narrow with title, under or tags.]`
+        : null,
+      note,
+    ),
   );
   return { ok: true, output: text };
 }
 
-/** `under` narrows the scope the same way as in `semantic_search`. */
 function parseFindInput(
   input: unknown,
-  scope: DataSource[],
+  dataSources: DataSource[],
 ): FindInput | Invalid {
   const object = readInputObject(input);
   if (isInvalid(object)) {
@@ -100,40 +105,15 @@ function parseFindInput(
     return title;
   }
 
-  const tags = readTextList(object, "tags", { maxItems: 20, maxLength: 200 });
-  if (isInvalid(tags)) {
-    return tags;
-  }
-
   const limit = readInteger(object, "limit", { min: 1, max: maxLimit });
   if (isInvalid(limit)) {
     return limit;
   }
 
-  const found = {
-    dataSources: scope,
-    title,
-    // An empty list would match nothing; the model means "no tag filter".
-    tags: tags?.length ? tags : undefined,
-    limit: limit ?? defaultLimit,
-  };
-
-  const under = readText(object, "under", { maxLength: 1_000 });
-  if (isInvalid(under)) {
-    return under;
-  }
-  if (under === undefined) {
-    return found;
+  const scope = readScope(object, dataSources, parseFolderId);
+  if (isInvalid(scope)) {
+    return scope;
   }
 
-  const folder = parseFolderId(under, scope);
-  if ("invalid" in folder) {
-    return folder;
-  }
-
-  return {
-    ...found,
-    dataSources: [folder.dataSource],
-    under: folder.path === "" ? undefined : folder.path,
-  };
+  return { ...scope, title, limit: limit ?? defaultLimit };
 }

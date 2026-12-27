@@ -174,8 +174,9 @@ function isCleared(id: ToolCallId, edit: ContextEdit | null): boolean {
 
 /**
  * What stands in for a cleared result: its refs with their documents, then
- * the footer after its last block, which says where to continue reading. The
- * wording is replayed like the prompt: changing it changes old requests too.
+ * the footer after its last block, which says where to continue reading or
+ * which tags a filter left out. The wording is replayed like the prompt:
+ * changing it changes old requests too.
  */
 function clearedNote(
   output: string,

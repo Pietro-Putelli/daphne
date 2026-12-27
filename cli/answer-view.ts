@@ -279,6 +279,16 @@ function describeToolCall(
       ),
     };
   }
+  if (name === "find_tags") {
+    return {
+      verb: "tags",
+      detail: parts(
+        quoted("query") ?? "every kind",
+        labelled("in", "under"),
+        labelled("with", "tags"),
+      ),
+    };
+  }
   if (name === "list_folder") {
     return {
       verb: "list",

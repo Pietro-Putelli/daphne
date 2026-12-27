@@ -440,8 +440,8 @@ evaluations.
 
 **`maxToolOutputCharacters`**: 8,000 ([knobs.ts:143])
 
-- The most that one `read_document`, `open_ref`, `find_documents` or
-  `list_folder` returns. `semantic_search` has no such limit.
+- The most that one call of any tool returns, but for `semantic_search`, which
+  has no such limit.
 - **Why:** not recorded. If the model often pages through documents, try 16,000
   first.
 - **Raise:** fewer calls to read a document or a passage, but bigger steps.
@@ -488,7 +488,7 @@ evaluations.
   ([context.ts:142]).
 - **Text can't leave the block that holds it.** Where a document, a question, an
   answer or a summary holds the tag of its own block, `<` becomes `‹`
-  ([format.ts:31]).
+  ([format.ts:35]).
 
 <!-- links -->
 
@@ -514,7 +514,7 @@ evaluations.
 [fit-context.ts:178]: ../src/server/answers/fit-context.ts#L178
 [fit-context.ts:216]: ../src/server/answers/fit-context.ts#L216
 [fit-context.ts:271]: ../src/server/answers/fit-context.ts#L271
-[format.ts:31]: ../src/server/answers/tools/format.ts#L31
+[format.ts:35]: ../src/server/answers/tools/format.ts#L35
 [knobs.ts:10]: ../src/server/knobs.ts#L10
 [knobs.ts:22]: ../src/server/knobs.ts#L22
 [knobs.ts:28]: ../src/server/knobs.ts#L28
