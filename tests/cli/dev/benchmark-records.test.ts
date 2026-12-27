@@ -49,13 +49,13 @@ describe("toRecord", () => {
         // The last comment is newer than the ticket's own date.
         updatedAt: "2026-03-12T00:00:00Z",
         tags: [
-          "status:blocked",
-          "priority:p1",
+          "status:Waiting on Customer",
+          "priority:P1",
           "assignee:Liam Chen",
           "author:Maya Chen",
           "customer:Fjord Analytics",
-          "badge",
-          "ci-perf",
+          "Badge",
+          "ci:perf",
         ],
         body: [
           "Two doors fail.\n\n## Impact\n\nSplit the log at `\\n`.",
@@ -137,7 +137,7 @@ describe("toRecord", () => {
         title: "Pull Request #133210 [gateway]: Retry once",
         author: "Sofia Ramos",
         updatedAt: "2026-03-12T11:03:00Z",
-        tags: ["status:done", "author:Sofia Ramos"],
+        tags: ["status:merged", "author:Sofia Ramos"],
         body: expect.stringContaining("Reviewers: Ethan Park, Luca Bianchi"),
       },
     });
@@ -153,13 +153,15 @@ describe("toRecord", () => {
     });
   });
 
-  test("a value without a rule is reported, not guessed", () => {
+  test("a date it can't read is reported, not guessed", () => {
     const { path, json } = ticket;
 
-    expect(toRecord({ path, json: { ...json, status: "On Hold" } })).toEqual({
+    expect(
+      toRecord({ path, json: { ...json, created_at: "next week" } }),
+    ).toEqual({
       kind: "unmapped",
-      field: "status",
-      value: "On Hold",
+      field: "created_at",
+      value: "next week",
     });
   });
 

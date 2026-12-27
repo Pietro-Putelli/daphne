@@ -391,7 +391,10 @@ function tagParts() {
     ${lettersOf(value, "")} AS value_letters`;
 }
 
-/** The text before the first `:`, in lower case. Null for a label. */
+/**
+ * `tagKey` in SQL. Lower case differs between the two for a few rare letters,
+ * such as `İ`, which only changes the order of the tags found.
+ */
 function tagKeyOf(tag: Bun.SQL.Query<unknown>) {
   return getDb()`nullif(lower(trim(substring(${tag} FROM '^([^:]*):'))), '')`;
 }

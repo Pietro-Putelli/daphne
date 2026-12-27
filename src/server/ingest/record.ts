@@ -1,4 +1,4 @@
-import { closedListProblem, tagKey, type Section } from "@/server/documents";
+import type { Section } from "@/server/documents";
 import { parseZonedTime } from "../zoned-time";
 import { markdownSections } from "./markdown";
 import type { ParseResult } from "./parse";
@@ -23,7 +23,7 @@ export type AppRecord = {
   createdAt: string | null;
   /** Null when nobody knows: the file's upload time then stands in for it. */
   updatedAt: string | null;
-  /** `<key>:<value>` with a key of `tagKeys`, or a lower-case label. */
+  /** As the app writes them: `status:In Progress`, or a label: `Badge`. */
   tags: string[];
   /** Markdown. */
   body: string | null;
@@ -136,10 +136,6 @@ function readRecord(
   if (!Array.isArray(tags) || !tags.every(isFilledText)) {
     return invalid("tags must be a list of non-empty text");
   }
-  for (const [index, tag] of tags.entries()) {
-    const problem = tagProblem(tag);
-    if (problem) return invalid(`tags[${index}]${problem}`);
-  }
 
   if (!Array.isArray(messages)) return invalid("messages must be a list");
   const readMessages: AppMessage[] = [];
@@ -178,17 +174,6 @@ function readRecord(
  */
 function cleanText(text: string): string {
   return text.toWellFormed().replace(/\0+/g, "\uFFFD").replace(/\r\n?/g, "\n");
-}
-
-/** What is wrong with the tag, to follow its position: ` must be lower case`. */
-function tagProblem(tag: string): string | null {
-  if (!tag.includes(":")) {
-    return tag === tag.toLowerCase() ? null : " must be lower case";
-  }
-  if (tagKey(tag) === null) return " has an unknown key";
-
-  const problem = closedListProblem(tag);
-  return problem && `: ${problem}`;
 }
 
 /** An invalid message's reason follows its position: `.text must be text`. */

@@ -210,8 +210,8 @@ async function neededDocuments(): Promise<{
 
 /**
  * Turns the items into records, and reads each one as ingest will. Items
- * without a required field are left out and counted. Null when any has a value
- * nobody mapped, or can't be ingested: it would otherwise be missing from the
+ * without a required field are left out and counted. Null when any has a date
+ * it can't read, or can't be ingested: it would otherwise be missing from the
  * index without a trace.
  */
 async function convertItems(items: Item[]): Promise<RecordFile[] | null> {
@@ -227,7 +227,9 @@ async function convertItems(items: Item[]): Promise<RecordFile[] | null> {
 
     const converted = toRecord({ path: item.path, json });
     if (converted.kind === "unmapped") {
-      addProblem(`${app}: no rule for ${converted.field}: ${converted.value}`);
+      addProblem(
+        `${app}: unknown date in ${converted.field}: ${converted.value}`,
+      );
       continue;
     }
     if (converted.kind === "incomplete") {
@@ -265,7 +267,7 @@ async function convertItems(items: Item[]): Promise<RecordFile[] | null> {
 
   if (problems.size === 0) return files;
 
-  console.error("Nothing uploaded. Add rules to benchmark-records.ts for:");
+  console.error("Nothing uploaded. Change benchmark-records.ts for:");
   for (const [problem, count] of problems) {
     console.error(`  ${problem} (${count} item(s))`);
   }

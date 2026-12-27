@@ -166,12 +166,7 @@ describe("a record", () => {
       ["createdAt", recordFile({ createdAt: "2026-02-30T00:00:00Z" })],
       ["updatedAt", recordFile({ updatedAt: "2026-03-13" })],
       ...misspelled,
-      ["tags[1]", recordFile({ tags: ["badge", "status:hush"] })],
-      ["tags[1]", recordFile({ tags: ["badge", "status:Done"] })],
-      ["tags[1]", recordFile({ tags: ["badge", "status:undone"] })],
-      ["tags[1]", recordFile({ tags: ["badge", "priority:hush"] })],
-      ["tags[1]", recordFile({ tags: ["badge", "hush:ops"] })],
-      ["tags[1]", recordFile({ tags: ["badge", "HUSH"] })],
+      ["tags", recordFile({ tags: ["hush", " "] })],
       [
         "messages[1].at",
         recordFile({ messages: [message, { ...message, at: "hush" }] }),
@@ -200,10 +195,19 @@ describe("a record", () => {
   });
 
   test("with a character that a store refuses loses that character, not its whole text", () => {
+    // Any tag is kept as the app writes it, whatever its key and value.
+    const appTags = [
+      "status:Waiting on Customer",
+      "Contract tier:Gold",
+      "Badge",
+      "ci:perf",
+      ":x",
+      "status:",
+    ];
     const parsed = parse(
       recordFile({
         title: "Cut inside an emoji \ud83d",
-        tags: ["on\u0000call"],
+        tags: ["on\u0000call", ...appTags],
         messages: [
           {
             author: "A\u0000na",
@@ -219,7 +223,7 @@ describe("a record", () => {
     // would hold up the tokenizer.
     const { title, tags, content } = parsed.document;
     expect(title).toBe("Cut inside an emoji \ufffd");
-    expect(tags).toEqual(["on\ufffdcall"]);
+    expect(tags).toEqual(["on\ufffdcall", ...appTags]);
     expect(content.sections.at(-1)).toMatchObject({
       prefix: ">> A\ufffdna:\n",
       sections: [{ content: "ok 😀 \ufffd \ufffd done\n" }],

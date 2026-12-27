@@ -252,7 +252,8 @@ describe("searchDocuments", () => {
       ],
     );
 
-    // `door` is no key of ours, so `door:main` is a label like `badge`.
+    // `door` is a kind like any other, so `door:main` is no alternative to
+    // `badge`.
     const cases: [tags: string[], found: string[]][] = [
       [["assignee:Liam Chen"], ["INT-1"]],
       [["priority:p1", "status:in_review"], ["INT-1"]],
@@ -261,11 +262,8 @@ describe("searchDocuments", () => {
         ["INT-1", "INT-2", "INT-3"],
       ],
       [["badge", "priority:p2"], ["INT-3"]],
-      [
-        ["badge", "door:main"],
-        ["INT-1", "INT-2", "INT-3"],
-      ],
-      [["badge", "door:main", "status:done"], ["INT-2"]],
+      [["badge", "door:main"], []],
+      [["door:main", "status:done"], ["INT-2"]],
       [["priority:p2", "status:done"], []],
     ];
 

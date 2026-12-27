@@ -65,8 +65,9 @@ zone.
   `priority:p1` with `status:in_review` needs both. `tags.not` drops a
   document with any of its tags. Browsing filters the same way. _Rejected:_
   any of all the tags, which returned every P1 ticket plus everything in
-  review; and all of the tags, which finds nothing for two statuses. The keys
-  are in [ingestion](ingestion.md#app-data-records).
+  review; and all of the tags, which finds nothing for two statuses. A tag's
+  key is the text before its first `:`
+  (see [ingestion](ingestion.md#app-data-records)).
 - **Answers keep a copy of what they cite:** an answer stores each cited
   chunk's text with its document and revision id. The citation
   shows the text the answer used even after the document changes or is

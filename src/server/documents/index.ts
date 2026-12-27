@@ -26,7 +26,7 @@ export {
   type NewDocumentRevision,
 } from "./revisions";
 export { renderDocumentTree, sectionText, type Section } from "./sections";
-export { closedListProblem, groupTagsByKey, tagKey } from "./tags";
+export { groupTagsByKey } from "./tags";
 export { loadDocumentText, type DocumentText } from "./texts";
 export { splitDocument, type Chunk, type SplitResult } from "./splitter";
 export { tokenizerFor, type Tokenizer } from "./tokens";

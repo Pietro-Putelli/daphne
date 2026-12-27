@@ -15,14 +15,12 @@ export type ConvertedItem =
   | { kind: "record"; key: string; record: AppRecord }
   /** A field every item of the app needs is missing. */
   | { kind: "incomplete"; field: string }
-  /** A value the rules below don't know. Guessing would hide it for good. */
+  /** A date in an unknown form. Guessing would hide it for good. */
   | { kind: "unmapped"; field: string; value: string };
 
 type Mapping = {
   requiredFields: string[];
   dateFields: string[];
-  /** For the fields with a closed list in Daphne: the app's words for them. */
-  values: Record<string, Record<string, string>>;
   convert: (item: BenchmarkItem) => { folder: string; record: AppRecord };
 };
 
@@ -30,15 +28,11 @@ const mappings: Record<BenchmarkApp, Mapping> = {
   slack: {
     requiredFields: ["channel"],
     dateFields: [],
-    values: {},
     convert: slackThread,
   },
   github: {
     requiredFields: ["repo", "pr_number", "title", "state", "created_at"],
     dateFields: ["created_at", "updated_at", "merged_at"],
-    values: {
-      state: { open: "in_review", merged: "done", closed: "canceled" },
-    },
     convert: pullRequest,
   },
   jira: {
@@ -51,27 +45,11 @@ const mappings: Record<BenchmarkApp, Mapping> = {
       "created_at",
     ],
     dateFields: ["created_at", "updated_at"],
-    values: {
-      status: {
-        Triage: "triage",
-        New: "open",
-        "In Progress": "in_progress",
-        Blocked: "blocked",
-        "Waiting on Customer": "blocked",
-        "Waiting on Approval": "blocked",
-        "Waiting on Approver": "blocked",
-        "Waiting on Security": "blocked",
-        Resolved: "done",
-        Closed: "done",
-      },
-      priority: { P0: "p0", P1: "p1", P2: "p2", P3: "p3", P4: "p4" },
-    },
     convert: ticket,
   },
   confluence: {
     requiredFields: ["space", "title", "created_at"],
     dateFields: ["created_at", "last_updated"],
-    values: {},
     convert: page,
   },
 };
@@ -81,7 +59,7 @@ const knownDate = /^\d{4}-\d\d-\d\d(T\d\d:\d\d:\d\dZ)?$/;
 
 export function toRecord(item: BenchmarkItem): ConvertedItem {
   const app = appOf(item.path);
-  const { requiredFields, dateFields, values, convert } = mappings[app];
+  const { requiredFields, dateFields, convert } = mappings[app];
   const { json } = item;
 
   const missing = [...requiredFields, "dataset_doc_uuid"].find(
@@ -89,10 +67,6 @@ export function toRecord(item: BenchmarkItem): ConvertedItem {
   );
   if (missing) return { kind: "incomplete", field: missing };
 
-  for (const [field, known] of Object.entries(values)) {
-    const value = textOf(json, field);
-    if (!Object.hasOwn(known, value)) return { kind: "unmapped", field, value };
-  }
   for (const field of dateFields) {
     const value = textOf(json, field);
     if (value !== "" && !knownDate.test(value)) {
@@ -158,7 +132,7 @@ function pullRequest({ json }: BenchmarkItem) {
       updatedAt: latestTime({ app: "github", json, messages }),
       tags: [
         ...keyedTags({
-          status: mappings.github.values.state[textOf(json, "state")],
+          status: textOf(json, "state"),
           author: textOf(json, "author"),
         }),
         ...labels(json),
@@ -177,7 +151,6 @@ function pullRequest({ json }: BenchmarkItem) {
 
 function ticket({ json }: BenchmarkItem) {
   const messages = comments(json);
-  const { status, priority } = mappings.jira.values;
 
   return {
     folder: textOf(json, "project"),
@@ -188,8 +161,8 @@ function ticket({ json }: BenchmarkItem) {
       updatedAt: latestTime({ app: "jira", json, messages }),
       tags: [
         ...keyedTags({
-          status: status[textOf(json, "status")],
-          priority: priority[textOf(json, "priority")],
+          status: textOf(json, "status"),
+          priority: textOf(json, "priority"),
           assignee: textOf(json, "assignee"),
           author: textOf(json, "reporter"),
           customer: textOf(json, "customer_company"),
@@ -394,12 +367,8 @@ function keyedTags(values: Record<string, string>): string[] {
     .map(([key, value]) => `${key}:${value}`);
 }
 
-/** A `:` would make a label look like a tag with a key: `ci:perf`. */
 function labels(json: Record<string, unknown>): string[] {
-  const names = listOf(json, "labels").map((label) =>
-    label.toLowerCase().replaceAll(":", "-"),
-  );
-  return [...new Set(names)];
+  return [...new Set(listOf(json, "labels"))];
 }
 
 /**

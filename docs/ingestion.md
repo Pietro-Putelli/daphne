@@ -21,7 +21,7 @@ S3 object
 | Ingest worker               | `src/server/ingest/run.ts`, `cli.ts`              |
 | File → section tree         | `src/server/ingest/` (PDFs: `pdf.ts`, Tika)       |
 | App data: records           | `src/server/ingest/record.ts`                     |
-| Tag keys and values         | `src/server/documents/tags.ts`                    |
+| Tag keys                    | `src/server/documents/tags.ts`                    |
 | Section tree, title section | `src/server/documents/sections.ts`                |
 | Tokenizer, splitter         | `src/server/documents/tokens.ts`, `splitter.ts`   |
 | Embedding                   | `src/server/documents/embedder.ts`                |
@@ -44,8 +44,8 @@ benchmark's questions need, and N others per app (default 500). The first run
 downloads the benchmark's files, about 210 MB on disk in `dev/benchmark/`.
 Ingesting the default 2,400 records embeds about 3.7 million tokens, about
 $0.50.
-`cli/dev/benchmark-records.ts` holds the mapping, and a value without a rule
-stops the command before it uploads anything.
+`cli/dev/benchmark-records.ts` holds the mapping, and a date it can't read stops
+the command before it uploads anything. Tags keep the apps' own words.
 
 ## Source files
 
@@ -174,7 +174,7 @@ and cuts inside one only when that block alone is too big.
 
 ### App data: records
 
-**Code:** `src/server/ingest/record.ts`; tag keys and values:
+**Code:** `src/server/ingest/record.ts`; tag keys:
 `src/server/documents/tags.ts`.
 
 - **Chose:** one item of an app (a Slack thread, a pull request, a ticket, a
@@ -187,7 +187,7 @@ and cuts inside one only when that block alone is too big.
     "author": "Maya Chen",
     "createdAt": "2026-03-10T00:00:00Z",
     "updatedAt": "2026-03-13T00:00:00Z",
-    "tags": ["status:in_progress", "priority:p1", "badge"],
+    "tags": ["status:In Progress", "priority:P1", "Badge"],
     "body": "Markdown, or null",
     "messages": [
       { "author": "Priya Nair", "at": "2026-03-11 09:24", "text": "Plain text" }
@@ -209,11 +209,15 @@ and cuts inside one only when that block alone is too big.
 - **A page's first heading stays,** unless it repeats the title. A Markdown
   file's first `#` heading is its title, but a record has its own, so
   `# Summary` at the top of a page is part of the page.
-- **A record's tags are checked.** The keys are `status`, `priority`,
-  `assignee`, `author` and `customer`; `status` and `priority` take only the
-  values in `tags.ts`. Everything else is a label, in lower case and without a `:`. An
-  unknown key or value makes the file "not parsed", so a filter on
-  `status:done` can't miss a document tagged `status:resolved`.
+- **Any tag is accepted, as the app writes it:** `status:Waiting on Customer`,
+  `Contract tier:Gold`, `Badge`. A tag's key is the text before its first `:`,
+  ignoring case. A tag without one is a label. There is no list of keys or
+  values, so a field that only one customer has can be filtered by too. A tag is
+  stored on one line, without outer or double spaces, and cut at 512 characters.
+  _Cost:_ the apps' words differ, so a filter on `status:Resolved` misses the
+  tickets that are `status:Closed`. Whoever filters must give both. The answer
+  tools [say which exist](agentic-rag-tools.md#find_tags); the API and
+  `bun run search` don't, and a tag that doesn't exist finds nothing there.
 - **`createdAt` and `updatedAt` can be null,** when nobody knows them. The
   text then has no `$created` line, and the time the file was uploaded when it
   was ingested stands in for the update time.
@@ -225,6 +229,9 @@ and cuts inside one only when that block alone is too big.
   - _Converting to Markdown files:_ no place for dates, and `#`, `*` or `_` in
     a message would be read as formatting.
   - _One parser per app:_ ties ingest to each app's field names.
+  - _One list of tag keys and values for every app:_ each connector would need
+    a mapping to it, a customer's own fields would be refused, and the app's
+    own word would be lost: "Waiting on Customer" became `status:blocked`.
 
 ### Plain text: no guessed headings
 
