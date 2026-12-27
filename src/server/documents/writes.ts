@@ -110,7 +110,7 @@ export async function upsertDocument({
   document = {
     ...document,
     title: cutToLength(document.title),
-    tags: document.tags.map(cutToLength),
+    tags: storedTags(document.tags),
   };
 
   const { documentId } = document;
@@ -325,6 +325,17 @@ export async function deleteDocument({
     documentId,
   });
   return revision ? { kind: "deleted", revision } : { kind: "not-found" };
+}
+
+/**
+ * The tags as they are stored: each on one line, because the tools show it so
+ * and a filter needs it exactly as shown, and none empty or repeated.
+ */
+function storedTags(tags: string[]): string[] {
+  const cleaned = tags.map((tag) =>
+    cutToLength(tag.replace(/\s+/g, " ").trim()).trimEnd(),
+  );
+  return [...new Set(cleaned)].filter((tag) => tag !== "");
 }
 
 function cutToLength(text: string): string {
