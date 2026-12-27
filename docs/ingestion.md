@@ -81,7 +81,8 @@ with Postgres and processes what changed.
   would need rewriting each time the same bytes are uploaded again. _Cost:_ a
   record put back to its earlier bytes right after a write of newer ones
   failed halfway counts as unchanged, and search keeps the newer text until
-  the record changes or `rechunk` runs.
+  the record changes or `rechunk` runs. After a delete that failed halfway,
+  search finds none of it until [`reconcile`](storage.md#repair) runs.
 - **Skipped keys:** keys directly under `sources/`, hidden files and
   folders (`.name`), unsupported extensions and invalid paths: an empty, `.`
   or `..` part, or a `"`, `<`, `>` or control character, which could break the
