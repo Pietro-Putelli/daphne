@@ -15,7 +15,7 @@ export type ParsedDocument = {
   title: string;
   tags: string[];
   author: string | null;
-  /** Only a record says when it was created and last changed: null for every other file. */
+  /** Only a record can say when it was created and last changed: null for every other file. */
   createdAt: Date | null;
   sourceUpdatedAt: Date | null;
   content: Section;

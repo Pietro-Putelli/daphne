@@ -19,9 +19,10 @@ export type AppRecord = {
   title: string;
   /** Who wrote `body`. Null when nobody did, e.g. a Slack thread. */
   author: string | null;
-  /** ISO 8601 with a zone, like `updatedAt`. */
-  createdAt: string;
-  updatedAt: string;
+  /** ISO 8601 with a zone, like `updatedAt`. Null when nobody knows. */
+  createdAt: string | null;
+  /** Null when nobody knows: the file's upload time then stands in for it. */
+  updatedAt: string | null;
   /** `<key>:<value>` with a key of `tagKeys`, or a lower-case label. */
   tags: string[];
   /** Markdown. */
@@ -76,8 +77,9 @@ export function parseRecord(text: string): ParseResult {
       title,
       tags: record.tags,
       author: record.author,
-      createdAt: new Date(record.createdAt),
-      sourceUpdatedAt: new Date(record.updatedAt),
+      createdAt: record.createdAt === null ? null : new Date(record.createdAt),
+      sourceUpdatedAt:
+        record.updatedAt === null ? null : new Date(record.updatedAt),
       content: { prefix: null, content: null, sections },
     },
   };
@@ -121,11 +123,11 @@ function readRecord(
   if (author !== null && !isFilledText(author)) {
     return invalid("author must be non-empty text or null");
   }
-  if (!isZonedTime(createdAt)) {
-    return invalid("createdAt must be an ISO 8601 time with a zone");
+  if (createdAt !== null && !isZonedTime(createdAt)) {
+    return invalid("createdAt must be an ISO 8601 time with a zone, or null");
   }
-  if (!isZonedTime(updatedAt)) {
-    return invalid("updatedAt must be an ISO 8601 time with a zone");
+  if (updatedAt !== null && !isZonedTime(updatedAt)) {
+    return invalid("updatedAt must be an ISO 8601 time with a zone, or null");
   }
   if (body !== null && typeof body !== "string") {
     return invalid("body must be text or null");

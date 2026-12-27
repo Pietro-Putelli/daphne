@@ -190,6 +190,9 @@ and cuts inside one only when that block alone is too big.
   `tags.ts`. Everything else is a label, in lower case and without a `:`. An
   unknown key or value makes the file "not parsed", so a filter on
   `status:done` can't miss a document tagged `status:resolved`.
+- **`createdAt` and `updatedAt` can be null,** when nobody knows them. The
+  text then has no `$created` line, and the file's upload time stands in for
+  the update time, as for a document.
 - **Every field must be present,** so a misspelled one is reported, not lost.
   A reason names the field and its position, never its text.
 - **Rejected:**
