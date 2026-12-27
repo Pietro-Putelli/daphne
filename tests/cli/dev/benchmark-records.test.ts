@@ -1,0 +1,174 @@
+import { describe, expect, test } from "bun:test";
+import { toRecord } from "../../../cli/dev/benchmark-records";
+
+// The mapping that `bun run benchmark:seed` uses. A mistake here would leave
+// every benchmark number plausible and wrong. Expected values follow the
+// comments in benchmark-records.ts and the contract of `AppRecord`.
+
+/** A ticket as the benchmark holds it, filed in the wrong folder on purpose. */
+const ticket = {
+  path: "jira/misc-requests/INT-4829.json",
+  json: {
+    dataset_doc_uuid: "dsid_1",
+    project: "internal-support",
+    key: "INT-4829",
+    summary: "Badge readers return 500",
+    status: "Waiting on Customer",
+    priority: "P1",
+    created_at: "2026-03-10",
+    updated_at: "2026-03-11",
+    reporter: "Maya Chen",
+    assignee: "Liam Chen",
+    customer_company: "Fjord Analytics",
+    labels: ["Badge", "ci:perf"],
+    components: ["readers", "proxy"],
+    content_field_names: ["description", "comments", "workaround"],
+    description: "Two doors fail.\n\n## Impact\n\nNobody gets in.",
+    comments: [
+      "2026-03-12 11:03 - Liam O'Connor (SRE): Restarted the proxy.",
+      "The reader log is attached.",
+    ],
+    workaround: "Use the side door.",
+  },
+};
+
+describe("toRecord", () => {
+  test("a ticket keeps its project, people, dates and facts", () => {
+    expect(toRecord(ticket)).toEqual({
+      kind: "record",
+      key: "jira/internal-support/dsid_1.record.json",
+      record: {
+        title: "INT-4829: Badge readers return 500",
+        author: "Maya Chen",
+        createdAt: "2026-03-10T00:00:00Z",
+        // The last comment is newer than the ticket's own date.
+        updatedAt: "2026-03-12T00:00:00Z",
+        tags: [
+          "status:blocked",
+          "priority:p1",
+          "assignee:Liam Chen",
+          "author:Maya Chen",
+          "customer:Fjord Analytics",
+          "badge",
+          "ci-perf",
+        ],
+        body: [
+          "Two doors fail.\n\n## Impact\n\nNobody gets in.",
+          "# Details\n\nComponents: readers, proxy",
+          "# Workaround\n\nUse the side door.",
+        ].join("\n\n"),
+        messages: [
+          {
+            author: "Liam O'Connor (SRE)",
+            at: "2026-03-12 11:03",
+            text: "Restarted the proxy.",
+          },
+          { author: null, at: null, text: "The reader log is attached." },
+        ],
+      },
+    });
+  });
+
+  test("a pull request and a page keep their people, dates and folder", () => {
+    const pullRequest = toRecord({
+      path: "github/gateway/1.json",
+      json: {
+        dataset_doc_uuid: "dsid_3",
+        repo: "gateway",
+        pr_number: 133210,
+        title: "Retry once",
+        state: "merged",
+        created_at: "2026-03-10",
+        updated_at: "2026-03-11",
+        merged_at: "2026-03-12T11:03:00Z",
+        author: "Sofia Ramos",
+        reviewers: ["Ethan Park", "Luca Bianchi"],
+        content_field_names: ["description"],
+        description: "Retries a call once.",
+      },
+    });
+    const page = toRecord({
+      // Moved on purpose: `original_location` is where it belongs.
+      path: "confluence/misc/2.json",
+      json: {
+        dataset_doc_uuid: "dsid_4",
+        original_location: "confluence/security/access/2.json",
+        space: "security",
+        title: "Badge policy",
+        created_at: "2026-02-01",
+        last_updated: "2026-02-03",
+        author: "Priya Nair",
+        labels: ["policy"],
+        content_field_names: ["body"],
+        body: "# Summary\n\nOne badge each.",
+      },
+    });
+
+    expect(pullRequest).toMatchObject({
+      key: "github/gateway/dsid_3.record.json",
+      record: {
+        title: "Pull Request #133210 [gateway]: Retry once",
+        author: "Sofia Ramos",
+        updatedAt: "2026-03-12T11:03:00Z",
+        tags: ["status:done", "author:Sofia Ramos"],
+        body: expect.stringContaining("Reviewers: Ethan Park, Luca Bianchi"),
+      },
+    });
+    expect(page).toMatchObject({
+      key: "confluence/security/access/dsid_4.record.json",
+      record: {
+        title: "Badge policy",
+        author: "Priya Nair",
+        updatedAt: "2026-02-03T00:00:00Z",
+        tags: ["author:Priya Nair", "policy"],
+        body: "# Summary\n\nOne badge each.",
+      },
+    });
+  });
+
+  test("a value without a rule is reported, not guessed", () => {
+    const { path, json } = ticket;
+
+    expect(toRecord({ path, json: { ...json, status: "On Hold" } })).toEqual({
+      kind: "unmapped",
+      field: "status",
+      value: "On Hold",
+    });
+  });
+
+  test("a thread starts a message only at a participant's name", () => {
+    const converted = toRecord({
+      path: "slack/incidents/1.json",
+      json: {
+        dataset_doc_uuid: "dsid_2",
+        channel: "incidents",
+        created_at: "2099-01-01",
+        participants: ["Priya Nair (SRE)", "payments-bot"],
+        content_field_names: ["thread"],
+        thread:
+          "Priya Nair: The proxy is down.\nNote: since 09:10.\npayments-bot: 40 payments failed.",
+      },
+    });
+
+    expect(converted).toEqual({
+      kind: "record",
+      key: "slack/incidents/dsid_2.record.json",
+      record: {
+        title: "Thread in #incidents: The proxy is down. Note: since 09:10.",
+        author: null,
+        createdAt: null,
+        updatedAt: null,
+        tags: [],
+        body: null,
+        messages: [
+          {
+            author: "Priya Nair",
+            at: null,
+            text: "The proxy is down.\nNote: since 09:10.",
+          },
+          { author: "payments-bot", at: null, text: "40 payments failed." },
+        ],
+      },
+    });
+  });
+});

@@ -5,8 +5,8 @@ and which shared helper to use.
 
 ## Where a test goes
 
-- **Unit** (`tests/server/`, `tests/app/`): no services. Stub every provider
-  call; `make test-unit` must pass with Docker stopped.
+- **Unit** (`tests/server/`, `tests/app/`, `tests/cli/`): no services. Stub
+  every provider call; `make test-unit` must pass with Docker stopped.
 - **Integration** (`tests/integration/`): the real Postgres, Qdrant and Tika of
   `compose.test.yaml`, with S3 and OpenAI faked. Run with
   `make test-integration`, or one file with `make test-one FILE=…`.
