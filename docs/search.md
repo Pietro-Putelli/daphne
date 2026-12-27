@@ -76,3 +76,27 @@ zone.
 - **Browsing comes from Postgres:** folders, titles and tags (see
   [Storage](storage.md#browsing)). Keyword search over chunk text and
   reranking are left out until an evaluation set shows they help.
+
+## Baseline on app data
+
+What search finds today, to compare a change with. It is not a target.
+Measured on 2026-12-27 with the 288 questions behind
+[`bun run benchmark:seed`](ingestion.md#code), over its 2,401 records (9,356
+chunks) in four data sources, `topK` 16:
+
+| Questions about | Questions | Expected documents found | First one is the top result |
+| --------------- | --------- | ------------------------ | --------------------------- |
+| Slack           | 57        | 53 of 57 (93%)           | 39                          |
+| GitHub          | 39        | 32 of 39 (82%)           | 15                          |
+| Jira            | 60        | 61 of 66 (92%)           | 50                          |
+| Confluence      | 64        | 107 of 134 (80%)         | 44                          |
+| Several apps    | 24        | 59 of 79 (75%)           | 23                          |
+| Metadata        | 44        | 44 of 44                 | 38                          |
+| All             | 288       | 356 of 419 (85%)         | 209                         |
+
+- **19 questions found none of their documents.** Most describe the document
+  without its own words: "preset group sizes" for a pull request about a
+  "stepped batching policy". Another document on the same topic then scores
+  higher. In 12 of them the right document is among the first 35.
+- **The 13 questions that need a full list** ("across all incident postmortems, …") find
+  64% of it: their 16 chunks come from only 6 to 14 documents.

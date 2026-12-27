@@ -52,6 +52,6 @@ answer:  question → make room if the conversation is long → agent loop (sear
 | ------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | A queue between ingest and the core library | Ingest is a re-runnable job; a queue adds infrastructure without a v1 need | Ingest must react to uploads within seconds: S3 events → SQS |
 | UI and permissions                          | v1 proves retrieval quality first                                          | First users outside the team                                 |
-| Connectors (GitHub, Notion, Drive)          | Each only needs to write files to the bucket                               | A team asks for a source                                     |
+| Connectors (GitHub, Notion, Drive)          | Each only needs to write [records](ingestion.md#app-data-records) to S3    | A team asks for a source                                     |
 | Word and PowerPoint                         | Same extraction service as PDF, more parsing to test                       | PDF extraction is stable                                     |
 | Hybrid search and reranking                 | Needs an evaluation set to prove it helps                                  | Search evaluation shows keyword misses                       |
