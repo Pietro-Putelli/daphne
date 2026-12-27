@@ -173,11 +173,16 @@ export async function findDocuments({
     ? sql`${isInScope(scope)}
         AND (title ILIKE ${`%${escapeLike(query)}%`} OR ${query} <% title)`
     : isInScope(scope);
+
+  // Two data sources can hold the same title and document id. Without the data
+  // source, such a tie could change order between pages, which repeats one of
+  // the documents and leaves out the other.
+  const byTitle = sql`title, document_id, data_source_id`;
   const order = query
     ? // Titles containing the query come before titles that only resemble it.
       sql`(title ILIKE ${`%${escapeLike(query)}%`}) DESC,
-          word_similarity(${query}, title) DESC, title, document_id`
-    : sql`title, document_id`;
+          word_similarity(${query}, title) DESC, ${byTitle}`
+    : byTitle;
 
   const select = (tx: typeof sql) => tx`
     SELECT *, count(*) OVER ()::integer AS total
