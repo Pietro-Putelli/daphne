@@ -159,9 +159,9 @@ and cuts inside one only when that block alone is too big.
   text whenever the file changes, forcing every chunk to be embedded again.
 - **Note:** the title line is part of every chunk's text and hash, so a
   title change re-embeds the document.
-- **Cost:** the three lines are one heading, so when they take over
-  [64 tokens](#headings-capped-at-64-tokens-each) together, only the first
-  chunk has the end: the author and date go first.
+- **Cost:** the three lines count as one heading. Over
+  [64 tokens](#headings-capped-at-64-tokens-each) together, it is cut on every
+  chunk but the first, which loses the author and date there.
 
 ### Front matter: only title, tags and author
 
@@ -242,8 +242,8 @@ and cuts inside one only when that block alone is too big.
 Files must be valid UTF-8; an invalid file is reported, not indexed with
 replacement characters. A byte-order mark is stripped and Windows line
 endings are normalised. A JSON escape in a [record](#app-data-records) can hold
-two things that no store accepts, NUL and half an emoji: each becomes `�`, so
-that one character doesn't keep the whole item out.
+NUL, which Postgres refuses, or half an emoji, which Qdrant refuses: each
+becomes `�`, so that one character doesn't keep the whole item out.
 
 ### PDFs: Apache Tika
 

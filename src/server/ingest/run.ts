@@ -35,7 +35,8 @@ const maxPdfBytes = 50 * 1024 * 1024;
 // One ingest run: brings Postgres and Qdrant in line with the source bucket.
 // A run holds no state of its own: it compares the bucket with the latest
 // revisions every time, so re-running it after a crash at any point finishes
-// the work (every write it makes is idempotent, see documents/writes.ts).
+// the work (every write it makes is idempotent, see documents/writes.ts). The
+// one exception is at `isUpToDate`.
 //
 // Runs must not overlap: two runs writing the same document at once can fail
 // on the one-latest-revision index. Nothing enforces this in v1.
@@ -277,9 +278,8 @@ export async function runIngest({
  * - Records: same ETag only. We store the date written inside the record, when
  *   it has one, and that never matches the upload time.
  *
- * So a record put back to its earlier bytes right after a write of newer ones
- * failed halfway counts as unchanged, and search keeps the newer text until
- * the record changes again or `rechunk` runs.
+ * So a record put back to its earlier bytes after a failed write counts as
+ * unchanged: "The ingest worker" in docs/ingestion.md has the cost.
  */
 function isUpToDate({
   revision,

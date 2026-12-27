@@ -1,7 +1,6 @@
 // Turns the mock data of EnterpriseRAG-Bench into records, the format ingest
 // reads (src/server/ingest/record.ts). It only maps fields: no files and no
-// network, which are seed-benchmark.ts's. Everything Daphne knows about the
-// fields of this data is here.
+// network, which are seed-benchmark.ts's.
 import type { AppRecord } from "@/server/ingest";
 
 export const benchmarkApps = ["slack", "github", "jira", "confluence"] as const;
