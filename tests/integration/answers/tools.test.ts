@@ -408,7 +408,7 @@ describe("open_ref", () => {
   });
 });
 
-test("tags still filter inside a folder, and an empty list of them filters nothing", async () => {
+test("tags are shown, still filter inside a folder, and an empty list of them filters nothing", async () => {
   const dataSource = await scratchDataSource("folders");
   await write(
     dataSource,
@@ -427,6 +427,18 @@ test("tags still filter inside a folder, and an empty list of them filters nothi
   );
   const conversation = await createConversation([dataSource.id]);
   const under = `${dataSource.name}/access/`;
+
+  // A status is only in the tags, never in the text, so each tool shows them.
+  const shown = await toolResults(
+    conversation,
+    { name: "semantic_search", input: { query: "Badge readers", under } },
+    { name: "find_documents", input: { under } },
+    {
+      name: "read_document",
+      input: { id: `${dataSource.name}/access/done.record.json` },
+    },
+  );
+  for (const { output } of shown) expect(output).toContain("status:done");
 
   /** The names of the documents each of the two tools shows. */
   const found = async (filter: object) => {
@@ -450,6 +462,26 @@ test("tags still filter inside a folder, and an empty list of them filters nothi
 
   const allInAccess = ["access/done", "access/open"];
   expect(await found({ under, tags: [] })).toEqual([allInAccess, allInAccess]);
+});
+
+test("the model is told which tags it can filter by", async () => {
+  const dataSource = await scratchDataSource("offered");
+  const conversation = await createConversation([dataSource.id]);
+  model.takeRequests();
+  model.script(answerTurn("Done."));
+
+  await answerQuestion({ conversation, question: "Which P1s are in review?" });
+
+  const [request] = model.takeRequests();
+  const keys = ["status:", "priority:", "assignee:", "author:", "customer:"];
+  for (const name of ["semantic_search", "find_documents"]) {
+    const tool = request.tools.find((offered) => offered.name === name);
+    const described = JSON.stringify(tool?.inputSchema.properties.tags);
+
+    for (const word of [...keys, "in_review", "p1"]) {
+      expect(described).toContain(word);
+    }
+  }
 });
 
 test("an empty result names the values that exist when a tag's value can't", async () => {

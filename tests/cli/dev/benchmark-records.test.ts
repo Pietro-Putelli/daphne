@@ -28,7 +28,7 @@ const ticket = {
       "2026-03-12 11:03 - Liam O'Connor (SRE): Restarted the proxy.",
       "The reader log is attached.",
     ],
-    workaround: "Use the side door.",
+    workaround: ["Use the side door.", "Call the desk."],
   },
 };
 
@@ -55,7 +55,7 @@ describe("toRecord", () => {
         body: [
           "Two doors fail.\n\n## Impact\n\nNobody gets in.",
           "# Details\n\nComponents: readers, proxy",
-          "# Workaround\n\nUse the side door.",
+          "# Workaround\n\n- Use the side door.\n- Call the desk.",
         ].join("\n\n"),
         messages: [
           {
@@ -146,7 +146,7 @@ describe("toRecord", () => {
         participants: ["Priya Nair (SRE)", "payments-bot"],
         content_field_names: ["thread"],
         thread:
-          "Priya Nair: The proxy is down.\nNote: since 09:10.\npayments-bot: 40 payments failed.",
+          "Priya Nair: The proxy is down.\nNote: since 09:10.\npayments-bot (app): 40 payments failed.",
       },
     });
 
@@ -166,7 +166,11 @@ describe("toRecord", () => {
             at: null,
             text: "The proxy is down.\nNote: since 09:10.",
           },
-          { author: "payments-bot", at: null, text: "40 payments failed." },
+          {
+            author: "payments-bot (app)",
+            at: null,
+            text: "40 payments failed.",
+          },
         ],
       },
     });

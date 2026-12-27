@@ -92,12 +92,25 @@ describe("a record", () => {
         updatedAt: null,
         tags: [],
         body: null,
-        messages: [{ author: "Priya Nair", at: null, text: "It is down." }],
+        messages: [
+          { author: "Priya Nair", at: null, text: "It is down." },
+          { author: "Liam Chen", at: "2026-03-11", text: "Which door?" },
+          { author: "Ana", at: "2026-03-11 09:24 PT", text: "Both." },
+        ],
       }),
     );
 
     expect(chunks).toEqual([
-      "$title: Thread in #incidents\n>> Priya Nair:\nIt is down.\n",
+      [
+        "$title: Thread in #incidents",
+        ">> Priya Nair:",
+        "It is down.",
+        ">> Liam Chen [2026-03-11]:",
+        "Which door?",
+        ">> Ana [2026-03-11 09:24 PT]:",
+        "Both.",
+        "",
+      ].join("\n"),
     ]);
   });
 
@@ -159,6 +172,10 @@ describe("a record", () => {
         recordFile({ messages: [message, { ...message, at: "hush" }] }),
       ],
       [
+        "messages[1].text",
+        recordFile({ messages: [message, { ...message, text: undefined }] }),
+      ],
+      [
         "messages[1].author",
         recordFile({ messages: [message, { at: null, text: "hush" }] }),
       ],
@@ -183,12 +200,18 @@ describe("a record", () => {
         title: "Cut inside an emoji \ud83d",
         tags: ["on\u0000call"],
         messages: [
-          { author: "A\u0000na", at: null, text: "ok 😀 \u0000 \ude00 done" },
+          {
+            author: "A\u0000na",
+            at: null,
+            text: "ok 😀 \u0000\u0000\u0000 \ude00 done",
+          },
         ],
       }),
     );
     if (parsed.kind !== "parsed") throw new Error(`Not parsed: ${parsed.kind}`);
 
+    // A run of NULs becomes one "�": thousands of the same character in a row
+    // would hold up the tokenizer.
     const { title, tags, content } = parsed.document;
     expect(title).toBe("Cut inside an emoji \ufffd");
     expect(tags).toEqual(["on\ufffdcall"]);

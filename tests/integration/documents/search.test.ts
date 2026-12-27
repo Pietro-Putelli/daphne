@@ -282,6 +282,15 @@ describe("searchDocuments", () => {
         browsed: documentIds(browsed),
       }).toEqual({ tags, searched: found, browsed: found });
     }
+
+    // `not` drops a document with any of its tags, whatever their kinds.
+    const kept = await searchDocuments({
+      query: "badge readers",
+      dataSources: [dataSource],
+      topK: 10,
+      filter: { tags: { not: ["status:done", "priority:p2"] } },
+    });
+    expect(documentIds(kept)).toEqual(["INT-1.record.json"]);
   });
 
   test("an empty `in` list finds nothing, without embedding the query", async () => {
