@@ -1,3 +1,5 @@
+import { formatDay } from "./format";
+
 // Readers for tool input, which comes from the model and is untrusted. Each
 // returns the value, undefined when the key is absent (or null), or
 // `{ invalid }` with a reason the model can act on. Unknown keys are ignored:
@@ -83,4 +85,26 @@ export function readInteger(
     return { invalid: `${key} must be a whole number from ${min} to ${max}.` };
   }
   return Number(value);
+}
+
+/** A day such as `2026-03-04`, as its first moment in UTC, like `formatDay`. */
+export function readDay(
+  input: Record<string, unknown>,
+  key: string,
+): Date | undefined | Invalid {
+  const value = input[key];
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  const invalid = { invalid: `${key} must be a day, as YYYY-MM-DD.` };
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return invalid;
+  }
+
+  // `Date` rolls an impossible day over: Feb 30 becomes Mar 2.
+  const day = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(day.getTime()) || formatDay(day) !== value) return invalid;
+
+  return day;
 }

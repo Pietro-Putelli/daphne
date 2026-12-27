@@ -10,6 +10,7 @@ import { parseId } from "../ids";
 import { documentOpenTag, escapeDocumentText } from "./format";
 import {
   isInvalid,
+  readDay,
   readInputObject,
   readText,
   readTextList,
@@ -18,6 +19,7 @@ import {
 import type { AnswerTool, ToolContext, ToolResult, ToolSource } from "./types";
 
 const maxTags = 20;
+const dayMs = 24 * 60 * 60 * 1_000;
 
 export const semanticSearchTool: AnswerTool = {
   definition: {
@@ -42,6 +44,11 @@ export const semanticSearchTool: AnswerTool = {
           type: "array",
           items: { type: "string" },
           description: "Only search documents with at least one of these tags.",
+        },
+        updatedAfter: {
+          type: "string",
+          description:
+            "Only search documents whose updated date is after this day, as YYYY-MM-DD. Pass the updated date of a document you found to look for a later one that changed what it says.",
         },
       },
       required: ["query"],
@@ -76,7 +83,9 @@ async function searchChunks(
     topK: context.searchTopK,
     filter: parsed.filter,
   });
-  if (hits.length === 0) return { ok: true, output: "No matching chunks." };
+  if (hits.length === 0) {
+    return { ok: true, output: noMatches(parsed.filter) };
+  }
 
   const blocks = groupByDocument(hits).map((document, i) =>
     documentBlock(document, context.refs[i], parsed.dataSources),
@@ -86,6 +95,16 @@ async function searchChunks(
     output: blocks.map((block) => block.output).join("\n\n"),
     sources: blocks.map((block) => block.source),
   };
+}
+
+/**
+ * An empty search after a day could pass for proof that nothing changed since,
+ * but files imported together share one updated date, however old their text.
+ */
+function noMatches(filter: SearchFilter): string {
+  return filter.sourceUpdatedAt
+    ? "No matching chunks in documents updated after that day. The updated date is when a file last changed, and a newer text can have an older one, so this does not show that nothing changed."
+    : "No matching chunks.";
 }
 
 /**
@@ -118,6 +137,15 @@ function parseSearchInput(
 
   // An empty list would match nothing; the model means "no tag filter".
   const filter: SearchFilter = tags?.length ? { tags: { in: tags } } : {};
+
+  const updatedAfter = readDay(object, "updatedAfter");
+  if (isInvalid(updatedAfter)) return updatedAfter;
+
+  // From the next day on: results show only the day, so a document's own date
+  // must leave it out, whatever its time.
+  if (updatedAfter) {
+    filter.sourceUpdatedAt = { gte: new Date(updatedAfter.getTime() + dayMs) };
+  }
 
   const under = readText(object, "under", { maxLength: 1_000 });
   if (isInvalid(under)) return under;

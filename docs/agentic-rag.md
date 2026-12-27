@@ -26,7 +26,8 @@ own block or start another.
 ### `semantic_search`
 
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
-  document id); `tags?` (documents with any of them).
+  document id); `tags?` (documents with any of them); `updatedAfter?` (a day,
+  `2026-01-10`: documents whose updated date is later, in UTC).
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,
@@ -34,6 +35,13 @@ own block or start another.
   `[…]` where text was skipped. `under` with a document id searches inside
   that one document: every chunk's `parents` start with its own document id,
   so the folder filter works for documents too.
+- **Looking for a later document:** results are ordered by meaning, so a newer
+  document can lose its place to older ones that say nearly the same. After
+  finding a runbook updated on 2026-01-10, the model can repeat the search with
+  `updatedAfter: "2026-01-10"`, which leaves out the runbook and everything
+  older. The updated date is when the file last changed, and files imported
+  together share one, so an empty result says that it doesn't prove that
+  nothing changed.
 - **Output:** one block per document, tagged with its citation ref:
 
 ```

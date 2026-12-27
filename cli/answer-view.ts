@@ -254,6 +254,7 @@ function describeToolCall(
         quoted("query"),
         labelled("in", "under"),
         labelled("tags", "tags"),
+        labelled("updated after", "updatedAfter"),
       ),
     };
   }
