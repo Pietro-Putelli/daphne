@@ -1,9 +1,9 @@
 # Agentic RAG tools
 
 What the model can call while it answers a question: the rules every tool
-follows, and each tool in detail. [Agentic RAG](agentic-rag.md) covers the loop
-that runs them, and how an answer [cites](agentic-rag.md#citations) the refs they
-show.
+follows, each tool in detail, and how the model finds the right tag to filter
+by. [Agentic RAG](agentic-rag.md) covers the loop that runs them, and how an
+answer [cites](agentic-rag.md#citations) the refs they show.
 
 ## Rules for every tool
 
@@ -26,10 +26,8 @@ own block or start another.
 - **Input:** `query` (a full sentence); `under?` (a data source, folder or
   document id); `tags?` (at least one tag of each kind given, as in
   [search](search.md#decisions)).
-- **Tags are checked first,** as in `find_documents` and `find_tags`. When no
-  document can match, nothing is searched, and the result names the closest
-  tags that exist. Otherwise its last line names related tags that the filter
-  left out.
+- **Tags are checked first,** as in `find_documents` and `find_tags`: see
+  [Finding the right tag](#finding-the-right-tag).
 - **How:** embeds the query and searches the chunks in Qdrant, keeping only
   hits from each document's latest revision. A step's searches share 16
   chunks, `ceil(16 / searches)` each. Hits are grouped by document,
@@ -91,7 +89,8 @@ was found returns `No document …; it may have been deleted.`
 
 ### `find_tags`
 
-- **Why:** it shows the model which tags exist, before it filters by one.
+- **Why:** it shows the model which tags exist, before it filters by one. See
+  [Finding the right tag](#finding-the-right-tag) for an example.
 - **Input:** `query?`, `under?`, `tags?` (only tags of documents with these).
 - **How:** compares letters in Postgres (`findTags` in
   `src/server/documents/browse.ts`), ignoring case, spaces and punctuation. A
@@ -126,6 +125,85 @@ was found returns `No document …; it may have been deleted.`
   `[Characters 0–7167 of 32006 in this passage. Continue with offset 7167, or use find.]`
   An unknown ref returns `No ref "zzz" in this conversation.`, and an `offset`
   past the end is an error too.
+
+## Finding the right tag
+
+Documents bring any tag (see [ingestion](ingestion.md#app-data-records)), and no
+list of them exists to show the model. It can look tags up with
+[`find_tags`](#find_tags), and every tool that takes `tags` checks them, in case
+it guessed.
+
+Example: "Which Nimbus Health tickets are closed?" In Jira three are,
+and each is tagged `status:Resolved`, not `status:Closed`.
+
+| The model…                                                                            | It gets                                                                            |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| doesn't know which kinds of tags exist: `find_tags {"under":"jira/"}`                 | one line per kind: `"status": 6 tags, …`, `"customer": 363 tags, …`                |
+| knows the kind, not its values: `find_tags {"query":"status","under":"jira/"}`        | `"status:In Progress" (438)`, `"status:Resolved" (101)`, `"status:Closed" (15)`, … |
+| misspells a name: `find_tags {"query":"nimbus helth"}`                                | `"customer:Nimbus Health" (7)`, `"customer:NimbusHealth" (4)`                      |
+| asks for a value, not its kind: `find_tags {"query":"closed"}`, or `"status:closed"`  | `"status:Closed" (15)` and others spelled like it, not `status:Resolved`           |
+| guesses a tag that exists: a search with `customer:Nimbus Health` and `status:Closed` | no documents, and a **note** with the other statuses                               |
+| guesses a tag that doesn't: a search with `customer:Nimbus Health` and `status:Done`  | a **refusal** with the real statuses; nothing is searched                          |
+
+### How "closed" leads to `status:Resolved`
+
+The model makes this match, not the code: no function, embedding or list says
+that Resolved means closed. The code only shows the model the tags that exist.
+
+1. **The code lists the statuses,** in one of two ways:
+   - The model asks, with `find_tags {"query":"status"}`. `findTags` returns the
+     tags of that kind. It must ask for the kind alone: "closed" and
+     "status:closed" only find tags spelled like "closed".
+   - The model guesses, and searches with `status:Closed`. `getTagHints` calls
+     `checkTags`, which returns the other tags of the same kind, and the result
+     names them.
+2. **The model chooses.** Reading the list, it can tell that Resolved means
+   closed too. The prompt asks it to give every tag of a kind that means what
+   the user asked.
+3. **The code filters by exact tag.** A new search with `status:Closed` and
+   `status:Resolved` finds the three tickets. `semantic_search` filters in
+   Qdrant (`searchDocuments`), `find_documents` in Postgres (`findDocuments`).
+
+| Function      | Runs when                                    | Returns                                                     |
+| ------------- | -------------------------------------------- | ----------------------------------------------------------- |
+| `findTags`    | `find_tags` has a `query`                    | tags spelled like the query, or of the kind it names        |
+| `listTagKeys` | `find_tags` has no `query`                   | the kinds of tags, with counts                              |
+| `getTagHints` | any tool is given `tags`, before it searches | the refusal or the note, as text for the model              |
+| `checkTags`   | `getTagHints` calls it                       | for each tag given: whether it exists, and its related tags |
+
+`getTagHints` is in `src/server/answers/tools/tag-filter.ts`, the others in
+`src/server/documents/browse.ts`.
+
+_Limits:_ a hint names at most 10 tags, the most used of the kind, then "and
+more". In a kind with over 30 tags, such as customers, and among labels, which
+have no kind, it names only tags spelled alike. There the model has to try other
+words with `find_tags`. We haven't tested how reliably a real model does step 2.
+
+### The hints: refusal and note
+
+- **Refusal:** when no tag given of some kind exists, no document can match. On
+  its own, an empty result reads as "there are none".
+- **Note:** otherwise the search runs, and the last line names related tags that
+  the filter left out. Without it, the results for `status:Closed` look complete
+  while most closed tickets are `status:Resolved`.
+- **Related** are tags spelled alike, then all others of a kind with at most 30,
+  the most used first.
+- **Nothing is added to the filter by itself:** "Asha Patel" is one letter from
+  "Aisha Patel", as "NimbusHealth" is from "Nimbus Health", and only one of the
+  pairs is the same.
+- **Tags in these lines are JSON strings.** A document can have any text as a
+  tag, and in quotes it can't pass for a note from the application.
+
+The refusal, then the empty result with its note:
+
+```
+No document here has the tag "status:Done". Closest: "status:In Progress" (438), "status:Resolved" (101), "status:Triage" (40), "status:Closed" (15), "status:New" (5), "status:Waiting on Customer" (3).
+Of your tags, these exist: "customer:Nimbus Health".
+Nothing was searched. Try again with the tags that fit, call find_tags, or search without tags.
+
+No matching documents. A document must have a tag of every kind you give.
+[Also in the documents, not in your filter: "customer:NimbusHealth" (4), "status:In Progress" (438), "customer:NimbusHealth AI" (1), "status:Resolved" (101), "status:Triage" (40), "status:New" (5), "status:Waiting on Customer" (3). Add those that mean what the user asked. The counts ignore your other tags.]
+```
 
 ## Decisions
 

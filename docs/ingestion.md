@@ -216,7 +216,7 @@ and cuts inside one only when that block alone is too big.
   stored on one line, without outer or double spaces, and cut at 512 characters.
   _Cost:_ the apps' words differ, so a filter on `status:Resolved` misses the
   tickets that are `status:Closed`. Whoever filters must give both. The answer
-  tools [say which exist](agentic-rag-tools.md#find_tags); the API and
+  tools [say which exist](agentic-rag-tools.md#finding-the-right-tag); the API and
   `bun run search` don't, and a tag that doesn't exist finds nothing there.
 - **`createdAt` and `updatedAt` can be null,** when nobody knows them. The
   text then has no `$created` line, and the time the file was uploaded when it
