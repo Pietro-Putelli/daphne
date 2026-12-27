@@ -226,12 +226,19 @@ describe("data sources", () => {
   });
 });
 
-test("the searches of one step share 16 chunks, rounded up", async () => {
+test("the searches of one step share 16 chunks, rounded up, and updatedAfter finds a later document they leave out", async () => {
   const ops = await scratchDataSource("ops");
   // One chunk each, and more of them than any search may return.
   for (let i = 1; i <= 20; i++) {
     await write(ops, [`drill-${i}.md`, { paragraphs: [`Drill number ${i}.`] }]);
   }
+  await write(ops, [
+    "later.md",
+    {
+      paragraphs: ["Nobody runs these any more."],
+      sourceUpdatedAt: new Date("2026-12-02T00:00:00Z"),
+    },
+  ]);
   const conversation = await createConversation([ops.id]);
   const search = { name: "semantic_search", input: { query: "Which drill?" } };
   const chunksIn = (result: LlmToolResult) =>
@@ -239,6 +246,15 @@ test("the searches of one step share 16 chunks, rounded up", async () => {
 
   const alone = await toolResults(conversation, search);
   expect(alone.map(chunksIn)).toEqual([16]);
+  expect(alone[0].output).not.toContain("later.md");
+
+  // The drills are from 2026-12-01, at 10:00: the whole day is left out.
+  const [later] = await toolResults(conversation, {
+    name: "semantic_search",
+    input: { ...search.input, updatedAfter: "2026-12-01" },
+  });
+  expect(chunksIn(later)).toBe(1);
+  expect(later.output).toContain("later.md");
 
   // The other tools take no share: 16 / 3, not 16 / 4.
   const [, ...together] = await toolResults(
