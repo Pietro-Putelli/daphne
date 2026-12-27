@@ -228,14 +228,19 @@ describe("searchDocuments", () => {
         "INT-1.record.json",
         {
           paragraphs: ["badge readers"],
-          tags: ["status:in_review", "priority:p1", "badge"],
+          tags: [
+            "status:in_review",
+            "priority:p1",
+            "assignee:Liam Chen",
+            "badge",
+          ],
         },
       ],
       [
         "INT-2.record.json",
         {
           paragraphs: ["badge readers"],
-          tags: ["status:done", "priority:p1", "door"],
+          tags: ["status:done", "priority:p1", "door:main"],
         },
       ],
       [
@@ -247,7 +252,9 @@ describe("searchDocuments", () => {
       ],
     );
 
+    // `door` is no key of ours, so `door:main` is a label like `badge`.
     const cases: [tags: string[], found: string[]][] = [
+      [["assignee:Liam Chen"], ["INT-1"]],
       [["priority:p1", "status:in_review"], ["INT-1"]],
       [
         ["status:in_review", "status:done"],
@@ -255,10 +262,10 @@ describe("searchDocuments", () => {
       ],
       [["badge", "priority:p2"], ["INT-3"]],
       [
-        ["badge", "door"],
+        ["badge", "door:main"],
         ["INT-1", "INT-2", "INT-3"],
       ],
-      [["badge", "door", "status:done"], ["INT-2"]],
+      [["badge", "door:main", "status:done"], ["INT-2"]],
       [["priority:p2", "status:done"], []],
     ];
 
@@ -283,14 +290,20 @@ describe("searchDocuments", () => {
       }).toEqual({ tags, searched: found, browsed: found });
     }
 
-    // `not` drops a document with any of its tags, whatever their kinds.
-    const kept = await searchDocuments({
-      query: "badge readers",
-      dataSources: [dataSource],
-      topK: 10,
-      filter: { tags: { not: ["status:done", "priority:p2"] } },
-    });
-    expect(documentIds(kept)).toEqual(["INT-1.record.json"]);
+    // `not` drops a document with any of its tags, whatever their kinds and
+    // whatever `in` keeps.
+    for (const filter of [
+      { tags: { not: ["status:done", "priority:p2"] } },
+      { tags: { in: ["badge"], not: ["priority:p2"] } },
+    ]) {
+      const kept = await searchDocuments({
+        query: "badge readers",
+        dataSources: [dataSource],
+        topK: 10,
+        filter,
+      });
+      expect(documentIds(kept)).toEqual(["INT-1.record.json"]);
+    }
   });
 
   test("an empty `in` list finds nothing, without embedding the query", async () => {

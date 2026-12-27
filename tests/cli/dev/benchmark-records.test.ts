@@ -23,9 +23,10 @@ const ticket = {
     labels: ["Badge", "ci:perf"],
     components: ["readers", "proxy"],
     content_field_names: ["description", "comments", "workaround"],
-    description: "Two doors fail.\n\n## Impact\n\nNobody gets in.",
+    description: "Two doors fail.\n\n## Impact\n\nSplit the log at `\\n`.",
     comments: [
       "2026-03-12 11:03 - Liam O'Connor (SRE): Restarted the proxy.",
+      "2026-03-11 - Ana: Same here.",
       "The reader log is attached.",
     ],
     workaround: ["Use the side door.", "Call the desk."],
@@ -53,7 +54,7 @@ describe("toRecord", () => {
           "ci-perf",
         ],
         body: [
-          "Two doors fail.\n\n## Impact\n\nNobody gets in.",
+          "Two doors fail.\n\n## Impact\n\nSplit the log at `\\n`.",
           "# Details\n\nComponents: readers, proxy",
           "# Workaround\n\n- Use the side door.\n- Call the desk.",
         ].join("\n\n"),
@@ -63,6 +64,7 @@ describe("toRecord", () => {
             at: "2026-03-12 11:03",
             text: "Restarted the proxy.",
           },
+          { author: "Ana", at: "2026-03-11", text: "Same here." },
           { author: null, at: null, text: "The reader log is attached." },
         ],
       },
@@ -100,7 +102,8 @@ describe("toRecord", () => {
         author: "Priya Nair",
         labels: ["policy"],
         content_field_names: ["body"],
-        body: "# Summary\n\nOne badge each.",
+        // Line breaks written as two characters, as in some of the data.
+        body: "# Summary\\n\\nOne badge each.",
       },
     });
 

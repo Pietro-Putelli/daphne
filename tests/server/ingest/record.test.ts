@@ -16,7 +16,7 @@ function recordFile(changes: Record<string, unknown>): string {
     author: "Maya Chen",
     createdAt: "2026-03-10T00:00:00Z",
     updatedAt: "2026-03-13T00:00:00Z",
-    tags: ["status:in_progress", "badge"],
+    tags: ["status:in_progress", "assignee:Liam Chen", "badge"],
     body: "Two doors reject every badge.",
     messages: [],
   };
@@ -53,6 +53,7 @@ describe("a record", () => {
   test("becomes text that says who wrote what and when, as it was typed", () => {
     const chunks = chunkTexts(
       recordFile({
+        createdAt: "2026-03-10T09:00:00-08:00",
         body: "# Summary\n\nTwo doors reject every badge.",
         messages: [
           {
@@ -61,6 +62,7 @@ describe("a record", () => {
             text: "# not a heading\r\n\r\n* Reproduced on *two* doors.",
           },
           { author: "Liam Chen", at: null, text: "Rolled back the change." },
+          { author: null, at: null, text: "Closed by the bot." },
         ],
       }),
     );
@@ -78,6 +80,7 @@ describe("a record", () => {
         "* Reproduced on *two* doors.",
         ">> Liam Chen:",
         "Rolled back the change.",
+        "Closed by the bot.",
         "",
       ].join("\n"),
     ]);
@@ -164,6 +167,7 @@ describe("a record", () => {
       ...misspelled,
       ["tags[1]", recordFile({ tags: ["badge", "status:hush"] })],
       ["tags[1]", recordFile({ tags: ["badge", "status:Done"] })],
+      ["tags[1]", recordFile({ tags: ["badge", "status:undone"] })],
       ["tags[1]", recordFile({ tags: ["badge", "priority:hush"] })],
       ["tags[1]", recordFile({ tags: ["badge", "hush:ops"] })],
       ["tags[1]", recordFile({ tags: ["badge", "HUSH"] })],

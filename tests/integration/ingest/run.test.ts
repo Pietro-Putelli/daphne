@@ -294,7 +294,15 @@ describe("runIngest", () => {
     });
     await ingest(name);
 
-    expect((await latest())?.sourceUpdatedAt).toEqual(uploaded);
+    const undated = await latest();
+    expect(undated?.sourceUpdatedAt).toEqual(uploaded);
+
+    // Emptied: reported, and what was there stays searchable.
+    bucket.put({ key, body: JSON.stringify({ ...closed, body: null }) });
+    const emptied = await ingest(name);
+
+    expect(emptied.counts["not-parsed"]).toBe(1);
+    expect((await latest())?.id).toBe(undated?.id);
   });
 
   test("deletes documents whose file is gone or no longer readable, but not one the listing missed", async () => {
